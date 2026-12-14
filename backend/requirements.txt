@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+earthengine-api
+geopandas
+shapely
+pydantic
+python-dotenv
+httpx
