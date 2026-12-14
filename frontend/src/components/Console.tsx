@@ -4,11 +4,24 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import BootSequence from "./BootSequence";
 import Header from "./Header";
-import LogStream from "./LogStream";
 import TelemetryPanel from "./TelemetryPanel";
 import WilayaList from "./WilayaList";
 import { API_BASE, api } from "@/lib/api";
 import { INDICES, type Analysis, type Health, type IndexName, type LogLevel, type LogLine, type WilayasResponse } from "@/lib/types";
+
+const Mauritania3D = dynamic(() => import("./Mauritania3D"), {
+  ssr: false,
+  loading: () => <div className="glow-amber blink p-4 text-[12px]">&gt; COMPILING 3D TERRAIN MESH…</div>,
+});
+const Trend3D = dynamic(() => import("./Trend3D"), { ssr: false });
+
+const LEVEL_CLASS: Record<LogLevel, string> = {
+  info: "text-phosphor-dim",
+  ok: "glow",
+  warn: "glow-amber",
+  error: "glow-crimson",
+  gee: "text-[#00C8FF]",
+};
 
 const TacticalMap = dynamic(() => import("./TacticalMap"), {
   ssr: false,
@@ -18,7 +31,7 @@ const TacticalMap = dynamic(() => import("./TacticalMap"), {
 const S2_EPOCH = "2017-03-28";
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 const DEFAULT_WILAYA = "Trarza";
-const MAX_LOG = 400;
+const MAX_LOG = 50;
 
 export default function Console() {
   const [booting, setBooting] = useState(true);
@@ -33,6 +46,7 @@ export default function Console() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showOverlay, setShowOverlay] = useState(true);
+  const [view, setView] = useState<"2D" | "3D">("2D");
   const [opacity, setOpacity] = useState(0.85);
   const [logs, setLogs] = useState<LogLine[]>([]);
   const [requests, setRequests] = useState(0);
@@ -231,7 +245,13 @@ export default function Console() {
               {busy ? "COMPUTING…" : "▶ EXECUTE"}
             </button>
             <span className="ml-auto flex items-center gap-2">
-              <button className="term-btn" data-active={showOverlay} onClick={() => setShowOverlay((v) => !v)}>
+              <button className="term-btn glitch-hover" data-active={view === "2D"} onClick={() => setView("2D")}>
+                2D MAP
+              </button>
+              <button className="term-btn glitch-hover" data-active={view === "3D"} onClick={() => setView("3D")}>
+                3D MAURITANIE
+              </button>
+              <button className="term-btn" data-active={showOverlay} disabled={view === "3D"} onClick={() => setShowOverlay((v) => !v)}>
                 GEE_RASTER {showOverlay ? "ON" : "OFF"}
               </button>
               <input
@@ -247,16 +267,20 @@ export default function Console() {
             </span>
           </div>
           <div className="relative min-h-0 flex-1">
-            <TacticalMap
-              wilayas={wilayas}
-              selected={selected}
-              analysis={analysis}
-              showOverlay={showOverlay}
-              overlayOpacity={opacity}
-              onSelect={select}
-              onTile={onTile}
-              onTileError={onTileError}
-            />
+            {view === "2D" ? (
+              <TacticalMap
+                wilayas={wilayas}
+                selected={selected}
+                analysis={analysis}
+                showOverlay={showOverlay}
+                overlayOpacity={opacity}
+                onSelect={select}
+                onTile={onTile}
+                onTileError={onTileError}
+              />
+            ) : (
+              <Mauritania3D wilayas={wilayas} selected={selected} index={index} onSelect={select} />
+            )}
             {busy && (
               <div className="pointer-events-none absolute right-2 top-2 z-[600] border border-amber bg-black/85 px-2 py-1 text-[11px]">
                 <span className="glow-amber blink">▮ GEE COMPUTE IN PROGRESS :: {selected?.toUpperCase()}</span>
@@ -272,11 +296,22 @@ export default function Console() {
               </div>
             )}
           </div>
+          {/* One-line status ticker (replaces the old scrolling console) */}
+          <div className="flex gap-2 truncate border-t border-phosphor/35 px-2 py-0.5 text-[10.5px]">
+            <span className="text-phosphor-dim">[LAST_EVENT]</span>
+            {logs.length ? (
+              <span className={`truncate ${LEVEL_CLASS[logs[logs.length - 1].level]}`}>
+                {logs[logs.length - 1].t} {logs[logs.length - 1].msg}
+              </span>
+            ) : (
+              <span className="blink">█</span>
+            )}
+          </div>
         </main>
 
-        <div className="grid min-h-0 grid-rows-[minmax(0,2.1fr)_minmax(0,1fr)] gap-1.5">
+        <div className="grid min-h-0 grid-rows-[minmax(0,1.25fr)_minmax(0,1fr)] gap-1.5">
           <TelemetryPanel analysis={analysis} busy={busy} error={error} />
-          <LogStream lines={logs} />
+          <Trend3D analysis={analysis} busy={busy} />
         </div>
       </div>
     </div>

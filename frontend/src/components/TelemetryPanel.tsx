@@ -1,7 +1,7 @@
 "use client";
 
 import Glyphs from "./Glyphs";
-import { ALERT_CLASS, BSI_CRITICAL, asciiBar, asciiColumns, fmt, sparkline } from "@/lib/ascii";
+import { ALERT_CLASS, BSI_CRITICAL, asciiBar, fmt, sparkline } from "@/lib/ascii";
 import type { Analysis, ClassName } from "@/lib/types";
 
 const CLASS_LABEL: Record<ClassName, string> = {
@@ -56,7 +56,6 @@ export default function TelemetryPanel({
   const bsi = m.BSI.mean;
   const critical = analysis.alert_level === "CRITICAL" || (bsi != null && bsi > BSI_CRITICAL);
   const trendVals = analysis.trend.map((t) => t.value);
-  const cols = asciiColumns(trendVals, 6, 3);
   const valid = trendVals.filter((v): v is number => v != null);
   const z = analysis.zonal;
 
@@ -128,20 +127,14 @@ export default function TelemetryPanel({
           <div className="glow text-[16px] leading-none">
             <Glyphs text={sparkline(trendVals).split("").join(" ")} />
           </div>
-          <div className="mt-1 text-[10px] leading-[1.1]">
-            {cols.map((r, i) => (
-              <div key={i}>
-                <Glyphs
-                  text={`${i === 0 && valid.length ? Math.max(...valid).toFixed(3).padStart(6) : "      "}│${r}`}
-                />
-              </div>
-            ))}
-            <div>
-              <Glyphs text={`${valid.length ? Math.min(...valid).toFixed(3).padStart(6) : "      "}└${"───".repeat(trendVals.length)}`} />
-            </div>
-            <div className="text-phosphor-dim">
-              <Glyphs text={`       ${analysis.trend.map((t) => t.month.slice(5)).join(" ")}`} />
-            </div>
+          <div className="flex justify-between text-[10px] text-phosphor-dim">
+            <span>
+              {analysis.trend[0]?.month} → {analysis.trend[analysis.trend.length - 1]?.month}
+            </span>
+            <span>
+              MIN {valid.length ? Math.min(...valid).toFixed(3) : "--"} · MAX{" "}
+              {valid.length ? Math.max(...valid).toFixed(3) : "--"}
+            </span>
           </div>
           <div className="text-[10px] text-phosphor-dim">
             SCENES/MO: {analysis.trend.map((t) => t.images).join(" ")}

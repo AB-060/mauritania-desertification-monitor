@@ -10,6 +10,7 @@ export interface WilayaProps {
   NAME_1: string;
   display_name: string;
   area_km2: number;
+  label_point: [number, number];
   mean_savi: number | null;
   mean_ndvi: number | null;
   mean_ndwi: number | null;

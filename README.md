@@ -12,8 +12,8 @@
 
 SAHEL-SAT is a dashboard for monitoring vegetation and desertification in Mauritania. For each Wilaya it computes the
 Sahel-adapted spectral indices **SAVI, NDVI, NDWI and BSI** from cloud-masked Sentinel-2 Surface Reflectance with
-Google Earth Engine. The results are shown in a tactical terminal UI: a live raster overlay on a Leaflet map, ASCII
-telemetry, alert levels and a log of every API request and GEE computation.
+Google Earth Engine. The results are shown in a tactical terminal UI: a live raster overlay on a Leaflet map, a 3D prism map of Mauritania,
+a 3D chart of the 12-month trends, ASCII telemetry and alert levels.
 
 ## Architecture
 
@@ -21,7 +21,7 @@ telemetry, alert levels and a log of every API request and GEE computation.
 ┌────────────────────────────┐   HTTP/JSON    ┌──────────────────────────────┐   ee API   ┌──────────────────────┐
 │ frontend/ (Next.js 16)     │ ─────────────▶ │ backend/ (FastAPI)           │ ─────────▶ │ Google Earth Engine  │
 │  App Router + Tailwind v4  │                │  main.py      routes + CORS  │            │ COPERNICUS/          │
-│  react-leaflet map         │ ◀───────────── │  analysis.py  zonal stats,   │ ◀───────── │  S2_SR_HARMONIZED    │
+│  react-leaflet map + three │ ◀───────────── │  analysis.py  zonal stats,   │ ◀───────── │  S2_SR_HARMONIZED    │
 │  ASCII / glitch HUD        │   XYZ tiles    │               tiles, trends  │  getMapId  └──────────────────────┘
 └────────────────────────────┘ ◀── direct ─── │  gee_client.py auth, masking,│
                                   from GEE    │               indices        │
@@ -121,8 +121,12 @@ You can set these optional variables in `frontend/.env.local`:
   the map.
 - Choose the overlay with the `SAVI`, `NDVI`, `NDWI` or `BSI` buttons. After changing `[START_DATE]` or `[END_DATE]`,
   press **▶ EXECUTE**. Sentinel-2 SR data starts on 2017-03-28.
-- A fresh analysis takes about 8–15 s, and the Earth Engine tiles render progressively. The `SYSTEM_CONSOLE` panel logs
-  each request and each GEE call.
+- **2D MAP / 3D MAURITANIE** switches the viewport. The 3D view extrudes each Wilaya: height is its 90-day mean of the
+  selected index, colour is its alert level. Drag to orbit, scroll to zoom, click a Wilaya to analyse it.
+- **TREND_3D** (bottom right) shows the 12 monthly means of SAVI, BSI and the selected index as 3D bars. Each series is
+  scaled to its own range; hover a bar to read its exact value.
+- A fresh analysis takes about 8–15 s, and the Earth Engine tiles render progressively. The `[LAST_EVENT]` line under
+  the map shows the latest API request or GEE step.
 
 ## Security notes
 

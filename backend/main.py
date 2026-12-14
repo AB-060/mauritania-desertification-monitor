@@ -90,6 +90,7 @@ def wilayas(wait: bool = Query(True, description="Block until the national GEE s
     features = []
     for i, row in gdf.iterrows():
         s = stats.get(row["NAME_1"], {})
+        pt = row.geometry.representative_point()
         features.append(
             {
                 "type": "Feature",
@@ -101,6 +102,7 @@ def wilayas(wait: bool = Query(True, description="Block until the national GEE s
                     "NAME_1": row["NAME_1"],
                     "display_name": row["display_name"],
                     "area_km2": round(float(row["area_km2"]), 1),
+                    "label_point": [round(pt.x, 4), round(pt.y, 4)],
                     "mean_savi": s.get("mean_savi"),
                     "mean_ndvi": s.get("mean_ndvi"),
                     "mean_ndwi": s.get("mean_ndwi"),
