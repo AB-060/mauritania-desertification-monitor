@@ -1,0 +1,141 @@
+```
+ ███████╗ █████╗ ██╗  ██╗███████╗██╗          ███████╗ █████╗ ████████╗
+ ██╔════╝██╔══██╗██║  ██║██╔════╝██║          ██╔════╝██╔══██╗╚══██╔══╝
+ ███████╗███████║███████║█████╗  ██║    █████╗███████╗███████║   ██║
+ ╚════██║██╔══██║██╔══██║██╔══╝  ██║    ╚════╝╚════██║██╔══██║   ██║
+ ███████║██║  ██║██║  ██║███████╗███████╗     ███████║██║  ██║   ██║
+ ╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝╚══════╝     ╚══════╝╚═╝  ╚═╝   ╚═╝
+                 // MRT-OSINT v2.6 :: SENTINEL-2 // GEE //
+```
+
+# SAHEL-SAT // MRT-OSINT
+
+SAHEL-SAT is a dashboard for monitoring vegetation and desertification in Mauritania. For each Wilaya it computes the
+Sahel-adapted spectral indices **SAVI, NDVI, NDWI and BSI** from cloud-masked Sentinel-2 Surface Reflectance with
+Google Earth Engine. The results are shown in a tactical terminal UI: a live raster overlay on a Leaflet map, ASCII
+telemetry, alert levels and a log of every API request and GEE computation.
+
+## Architecture
+
+```
+┌────────────────────────────┐   HTTP/JSON    ┌──────────────────────────────┐   ee API   ┌──────────────────────┐
+│ frontend/ (Next.js 16)     │ ─────────────▶ │ backend/ (FastAPI)           │ ─────────▶ │ Google Earth Engine  │
+│  App Router + Tailwind v4  │                │  main.py      routes + CORS  │            │ COPERNICUS/          │
+│  react-leaflet map         │ ◀───────────── │  analysis.py  zonal stats,   │ ◀───────── │  S2_SR_HARMONIZED    │
+│  ASCII / glitch HUD        │   XYZ tiles    │               tiles, trends  │  getMapId  └──────────────────────┘
+└────────────────────────────┘ ◀── direct ─── │  gee_client.py auth, masking,│
+                                  from GEE    │               indices        │
+                                              └──────────────┬───────────────┘
+                                                             │ geopandas
+                                              data/boundaries/mauritania_wilayas.geojson (NAME_1)
+```
+
+**Pipeline per request.** The backend loads the Sentinel-2 scenes for the Wilaya and date window, keeps those with
+`CLOUDY_PIXEL_PERCENTAGE < 15`, and applies the QA60 (bits 10/11) and SCL cloud masks (shadow, cloud, cirrus, snow). It
+scales reflectance to 0–1, computes the four indices, takes the median composite and clips it to the Wilaya. It then
+runs `reduceRegion` (mean, min, max and stdDev, plus a frequency histogram of land classes), calls `getMapId` to get the
+XYZ tile URL, and builds a 12-month trend of monthly means.
+
+| Index | Formula | Reading |
+|---|---|---|
+| SAVI | `((B8 − B4) / (B8 + B4 + 0.5)) × 1.5` | Vegetation, corrected for bright Saharan sand |
+| NDVI | `(B8 − B4) / (B8 + B4)` | Vegetation vigour |
+| NDWI | `(B3 − B8) / (B3 + B8)` | Surface water and seasonal wadi moisture |
+| BSI  | `((B11 + B4) − (B8 + B2)) / ((B11 + B4) + (B8 + B2))` | Bare soil, sand encroachment |
+
+### API
+
+| Endpoint | Description |
+|---|---|
+| `GET /api/health` | GEE connection status, project ID, dataset, Wilaya count |
+| `GET /api/wilayas?wait=true` | GeoJSON boundaries and national 90-day risk summary per Wilaya (one `reduceRegions` call, cached 6 h). With `wait=false`, returns boundaries right away while the summary is still computing |
+| `GET /api/analyze/{wilaya}?start_date=&end_date=&index=` | Zonal stats, land-class percentages, alert level, GEE tile URL and 12-month trend. Defaults: last 90 days, `SAVI`. Results cached 1 h |
+
+The `wilaya` path parameter matches `NAME_1` and is case- and space-insensitive: `Trarza`, `hodh el gharbi` and
+`TirisZemmour` all work.
+
+### Classification and alerts
+
+The class percentages (`CRITICAL_DESERT`, `SPARSE_ARID`, `MODERATE_VEGETATION`, `DENSE_VEGETATION`) come from fixed
+thresholds:
+
+- **SAVI:** 0.10, 0.20, 0.35
+- **NDVI:** 0.12, 0.25, 0.45
+- **BSI:** 0.26, 0.18, 0.10 (inverted: a higher BSI means more desert)
+
+NDWI tracks open water rather than vegetation density (bare sand scores higher than vegetated land), so when NDWI is
+selected the class breakdown is computed on SAVI. The response says which index was used in `zonal.class_basis`.
+
+The alert level (`LOW`, `MODERATE`, `HIGH` or `CRITICAL`) comes from mean SAVI and mean BSI. The thresholds were
+calibrated on 90-day composites over Mauritania; see `alert_level()` in `backend/analysis.py`. The UI shows a
+`[CRITICAL ALERT]` box when the level is CRITICAL or when mean BSI is above 0.24. These thresholds are heuristics for
+monitoring and have not been validated against field data.
+
+## Setup
+
+**Requirements:** Python 3.10+, Node.js 20+, and a Google Cloud project with Earth Engine enabled. You also need a
+service-account JSON key for an account registered for Earth Engine.
+
+### 1. Secrets (never committed)
+
+Put the service-account key at `credentials/gee-credentials.json`, then create `.env` in the repo root:
+
+```
+GEE_PROJECT_ID=your-gcp-project-id
+GEE_CREDENTIALS_PATH=credentials/gee-credentials.json
+MAURITANIA_GEOJSON_PATH=data/boundaries/mauritania_wilayas.geojson
+# optional, comma-separated
+CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+```
+
+### 2. Backend
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r backend/requirements.txt
+python backend/test_gee.py                     # auth + Sentinel-2 smoke test over Trarza
+uvicorn backend.main:app --reload --port 8000  # run from the repo root
+```
+
+Interactive API docs are served at <http://localhost:8000/docs>.
+
+### 3. Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev          # http://localhost:3000  (or: npm run build && npm start)
+```
+
+You can set these optional variables in `frontend/.env.local`:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | FastAPI base URL |
+| `NEXT_PUBLIC_CARTO_API_KEY` | none | CARTO Dark Matter basemap. CARTO now requires a free key, available at <https://carto.com/basemaps/apikey>. Without a key, the map falls back to Esri Dark Gray Canvas |
+
+## Using the console
+
+- A 1.5 s boot sequence plays on load; press **Esc** or **Enter**, or click *Skip*, to skip it.
+- Trarza is analysed automatically on load. To analyse another Wilaya, click its row in the sidebar or its polygon on
+  the map.
+- Choose the overlay with the `SAVI`, `NDVI`, `NDWI` or `BSI` buttons. After changing `[START_DATE]` or `[END_DATE]`,
+  press **▶ EXECUTE**. Sentinel-2 SR data starts on 2017-03-28.
+- A fresh analysis takes about 8–15 s, and the Earth Engine tiles render progressively. The `SYSTEM_CONSOLE` panel logs
+  each request and each GEE call.
+
+## Security notes
+
+- `credentials/`, `*.json` (except `package.json`, `package-lock.json`, `tsconfig.json` and the boundaries GeoJSON),
+  `.env` and `.env.*` are git-ignored. Run `git status` before every commit to confirm that no secrets are staged.
+- The service-account key is used only by the backend. The browser never receives credentials. It receives only GEE
+  tile URLs, which work without a key and expire after a few hours. If tiles stop loading, press EXECUTE again.
+- CORS allows only the origins in `CORS_ORIGINS`, and the API is read-only (`GET` only).
+- If a key is ever exposed, revoke it in Google Cloud IAM and issue a new one.
+
+## Data notes
+
+- Wilaya boundaries come from GADM level-1. The file has **13 units**: Nouakchott is a single unit rather than the three
+  Wilayas created in 2014. The app works with whatever features the GeoJSON contains, so you can replace the file to
+  switch to the 15-Wilaya boundaries.
+- Sentinel-2 imagery is © Copernicus / ESA, processed in Google Earth Engine.
