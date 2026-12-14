@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { MAURITANIA_ASCII } from "@/lib/ascii";
+import AsciiMap from "./AsciiMap";
+import { MAURITANIA_ASCII_SMALL, MAURITANIA_ASCII_SMALL_NKC } from "@/lib/ascii";
 import type { Health } from "@/lib/types";
 
 function utcNow() {
@@ -46,9 +47,14 @@ export default function Header({
 
   return (
     <header className="panel flex items-stretch gap-4 px-3 py-1">
-      <pre className="hidden text-[6.5px] leading-[1.05] text-phosphor-dim xl:block" aria-hidden>
-        {MAURITANIA_ASCII}
-      </pre>
+      <AsciiMap
+        art={MAURITANIA_ASCII_SMALL}
+        nkc={MAURITANIA_ASCII_SMALL_NKC}
+        fontSize={5.6}
+        label={false}
+        marker={2}
+        className="hidden shrink-0 self-center text-phosphor xl:block"
+      />
       <div className="flex min-w-0 flex-1 flex-col justify-center">
         <h1 className="glitch font-display text-2xl tracking-[0.35em]">SAHEL-SAT // MRT-OSINT</h1>
         <div className="text-[11px] tracking-[0.15em] text-phosphor-dim">

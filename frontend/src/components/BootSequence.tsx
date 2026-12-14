@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { MAURITANIA_ASCII, SAT_ASCII } from "@/lib/ascii";
+import AsciiMap from "./AsciiMap";
+import { MAURITANIA_ASCII, MAURITANIA_ASCII_NKC, SAT_ASCII } from "@/lib/ascii";
 
 const LINES = [
   "> BIOS SAHEL-SAT v2.6 // MRT-OSINT TACTICAL NODE",
@@ -38,7 +39,12 @@ export default function BootSequence({ onDone }: { onDone: () => void }) {
     <div className="fixed inset-0 z-[8000] flex items-center justify-center bg-void">
       <div className="panel w-[min(760px,94vw)] p-5">
         <div className="flex gap-6">
-          <pre className="hidden text-[10px] leading-[1.15] text-phosphor-dim sm:block">{MAURITANIA_ASCII}</pre>
+          <AsciiMap
+            art={MAURITANIA_ASCII}
+            nkc={MAURITANIA_ASCII_NKC}
+            fontSize={8}
+            className="hidden shrink-0 text-phosphor sm:block"
+          />
           <div className="flex-1">
             <h1 className="glitch font-display text-xl tracking-[0.3em]">SAHEL-SAT // MRT-OSINT</h1>
             <pre className="mt-1 text-[10px] leading-[1.15] text-amber">{SAT_ASCII}</pre>
