@@ -114,6 +114,33 @@ You can set these optional variables in `frontend/.env.local`:
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | FastAPI base URL |
 | `NEXT_PUBLIC_CARTO_API_KEY` | none | CARTO Dark Matter basemap. CARTO now requires a free key, available at <https://carto.com/basemaps/apikey>. Without a key, the map falls back to Esri Dark Gray Canvas |
 
+## Deploying to Vercel
+
+There are two Vercel projects. Both are live:
+
+| Project | Root | URL |
+|---|---|---|
+| `sahel-sat-api` (FastAPI, Python function) | repo root, entry point `api/index.py` | <https://sahel-sat-api.vercel.app> |
+| `sahel-sat` (Next.js) | `frontend/` | <https://sahel-sat.vercel.app> |
+
+**Backend.** Deploy from the repo root with `npx vercel deploy --prod`. Vercel detects FastAPI and installs the root
+`requirements.txt`. That file deliberately leaves out geopandas, because the function bundle has a size limit; the
+boundaries are read with plain `json` and `shapely`. `.vercelignore` keeps `credentials/`, `.env*` and `frontend/` out
+of the upload. Set these environment variables in the Vercel project:
+
+| Variable | Value |
+|---|---|
+| `GEE_PROJECT_ID` | Your GCP project ID |
+| `GEE_CREDENTIALS_JSON` | The full content of the service-account JSON key. Add it with `--sensitive`, for example `vercel env add GEE_CREDENTIALS_JSON production --sensitive < credentials/gee-credentials.json` |
+| `CORS_ORIGINS` | `https://sahel-sat.vercel.app` |
+
+**Frontend.** Deploy from `frontend/` with `npx vercel deploy --prod`, after setting `NEXT_PUBLIC_API_URL` to
+`https://sahel-sat-api.vercel.app`. This variable is read at build time, so redeploy after changing it.
+
+The site is public, so anyone with the link can start Earth Engine computations on your project. Results are cached
+per function instance (1 h for analyses, 6 h for the national summary). A cold start can make the first analysis take
+20–30 s, within the function's 60 s limit.
+
 ## Using the console
 
 - A 1.5 s boot sequence plays on load; press **Esc** or **Enter**, or click *Skip*, to skip it.
@@ -132,6 +159,8 @@ You can set these optional variables in `frontend/.env.local`:
 
 - `credentials/`, `*.json` (except `package.json`, `package-lock.json`, `tsconfig.json` and the boundaries GeoJSON),
   `.env` and `.env.*` are git-ignored. Run `git status` before every commit to confirm that no secrets are staged.
+- On Vercel, the key is stored only in the encrypted `GEE_CREDENTIALS_JSON` environment variable. It is never in the
+  deployed files.
 - The service-account key is used only by the backend. The browser never receives credentials. It receives only GEE
   tile URLs, which work without a key and expire after a few hours. If tiles stop loading, press EXECUTE again.
 - CORS allows only the origins in `CORS_ORIGINS`, and the API is read-only (`GET` only).

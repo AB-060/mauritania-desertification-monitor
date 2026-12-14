@@ -1,0 +1,7 @@
+# Serverless (Vercel) runtime deps. Local development uses backend/requirements.txt,
+# which adds uvicorn, geopandas (test_gee.py) and httpx.
+fastapi
+earthengine-api
+shapely
+pydantic
+python-dotenv

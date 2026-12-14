@@ -45,12 +45,19 @@ def initialize() -> None:
     with _lock:
         if _initialized:
             return
-        cred_path = _resolve(os.getenv("GEE_CREDENTIALS_PATH", "credentials/gee-credentials.json"))
-        if not cred_path.exists():
-            raise FileNotFoundError(f"GEE credentials not found at {cred_path}")
-        with open(cred_path) as fh:
-            service_account = json.load(fh)["client_email"]
-        credentials = ee.ServiceAccountCredentials(service_account, str(cred_path))
+        # Serverless hosts (Vercel) pass the key's JSON content in an env var;
+        # local runs read the key file from GEE_CREDENTIALS_PATH.
+        key_json = os.getenv("GEE_CREDENTIALS_JSON")
+        if key_json:
+            service_account = json.loads(key_json)["client_email"]
+            credentials = ee.ServiceAccountCredentials(service_account, key_data=key_json)
+        else:
+            cred_path = _resolve(os.getenv("GEE_CREDENTIALS_PATH", "credentials/gee-credentials.json"))
+            if not cred_path.exists():
+                raise FileNotFoundError(f"GEE credentials not found at {cred_path}")
+            with open(cred_path) as fh:
+                service_account = json.load(fh)["client_email"]
+            credentials = ee.ServiceAccountCredentials(service_account, str(cred_path))
         ee.Initialize(credentials, project=project_id())
         _initialized = True
 

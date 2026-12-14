@@ -79,7 +79,6 @@ def health():
 
 @app.get("/api/wilayas")
 def wilayas(wait: bool = Query(True, description="Block until the national GEE summary is computed")):
-    gdf = analysis.load_boundaries()
     summary = None
     try:
         summary = analysis.national_summary() if wait else analysis.summary_if_ready()
@@ -88,7 +87,7 @@ def wilayas(wait: bool = Query(True, description="Block until the national GEE s
     stats = (summary or {}).get("wilayas", {})
 
     features = []
-    for i, row in gdf.iterrows():
+    for i, row in enumerate(analysis.load_boundaries()):
         s = stats.get(row["NAME_1"], {})
         pt = row.geometry.representative_point()
         features.append(

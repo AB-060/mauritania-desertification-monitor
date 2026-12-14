@@ -1,0 +1,15 @@
+# Never upload secrets: the GEE key is provided via the GEE_CREDENTIALS_JSON env var.
+credentials/
+.env
+.env.*
+*.pem
+# Not part of the backend deployment (the frontend is its own Vercel project).
+frontend/
+.venv/
+venv/
+node_modules/
+**/__pycache__/
+*.pyc
+.git/
+README.md
+CLAUDE.md

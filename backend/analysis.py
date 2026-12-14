@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import json
 import math
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import date, timedelta
 from functools import lru_cache
 
 import ee
-import geopandas as gpd
-from shapely.geometry import mapping
+
+from shapely.geometry import mapping, shape
+from shapely.geometry.base import BaseGeometry
+from shapely.ops import transform
 
 from backend import gee_client
 
@@ -77,22 +81,60 @@ def _key(name: str) -> str:
     return "".join(ch for ch in name.lower() if ch.isalnum())
 
 
+EARTH_RADIUS_M = 6_371_007.2  # authalic radius
+
+
+def _equal_area_km2(geom: BaseGeometry) -> float:
+    """Area via Lambert cylindrical equal-area projection (exact for a sphere)."""
+    projected = transform(
+        lambda lon, lat, z=None: (
+            [EARTH_RADIUS_M * math.radians(x) for x in lon],
+            [EARTH_RADIUS_M * math.sin(math.radians(y)) for y in lat],
+        ),
+        geom,
+    )
+    return projected.area / 1e6
+
+
+@dataclass(frozen=True)
+class Wilaya:
+    NAME_1: str
+    display_name: str
+    key: str
+    area_km2: float
+    geometry: BaseGeometry
+
+    def __getitem__(self, item: str):
+        return getattr(self, item)
+
+
 @lru_cache(maxsize=1)
-def load_boundaries() -> gpd.GeoDataFrame:
-    gdf = gpd.read_file(gee_client.boundaries_path()).to_crs(4326)
-    gdf["geometry"] = gdf.geometry.buffer(0)
-    gdf["display_name"] = gdf["NAME_1"].map(lambda n: DISPLAY_NAMES.get(n, n))
-    gdf["key"] = gdf["NAME_1"].map(_key)
-    # Area in km² (equal-area projection) drives the analysis scale.
-    gdf["area_km2"] = gdf.to_crs(6933).geometry.area / 1e6
-    return gdf.sort_values("NAME_1").reset_index(drop=True)
+def load_boundaries() -> tuple[Wilaya, ...]:
+    """Wilaya polygons (EPSG:4326 GeoJSON, property NAME_1), sorted by name.
+
+    Plain json + shapely (no geopandas) keeps the serverless bundle small.
+    """
+    with open(gee_client.boundaries_path()) as fh:
+        fc = json.load(fh)
+    rows = []
+    for feat in fc["features"]:
+        name = feat["properties"]["NAME_1"]
+        geom = shape(feat["geometry"]).buffer(0)
+        rows.append(
+            Wilaya(
+                NAME_1=name,
+                display_name=DISPLAY_NAMES.get(name, name),
+                key=_key(name),
+                area_km2=_equal_area_km2(geom),
+                geometry=geom,
+            )
+        )
+    return tuple(sorted(rows, key=lambda w: w.NAME_1))
 
 
-def find_wilaya(name: str):
-    gdf = load_boundaries()
+def find_wilaya(name: str) -> Wilaya | None:
     k = _key(name)
-    hit = gdf[(gdf["key"] == k) | (gdf["display_name"].map(_key) == k)]
-    return None if hit.empty else hit.iloc[0]
+    return next((w for w in load_boundaries() if k in (w.key, _key(w.display_name))), None)
 
 
 def ee_geometry(row) -> ee.Geometry:
@@ -150,10 +192,7 @@ def national_summary() -> dict:
         if cached:
             return cached
         gee_client.initialize()
-        gdf = load_boundaries()
-        features = [
-            ee.Feature(ee_geometry(row), {"NAME_1": row["NAME_1"]}) for _, row in gdf.iterrows()
-        ]
+        features = [ee.Feature(ee_geometry(row), {"NAME_1": row.NAME_1}) for row in load_boundaries()]
         fc = ee.FeatureCollection(features)
         composite, _ = gee_client.index_composite(fc.geometry(), start, end)
         reduced = composite.reduceRegions(
