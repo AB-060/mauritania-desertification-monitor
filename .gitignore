@@ -1,0 +1,14 @@
+credentials/
+*.json
+!package.json
+!package-lock.json
+!tsconfig.json
+!data/boundaries/mauritania_wilayas.geojson
+.env
+.env.*
+__pycache__/
+*.pyc
+.venv/
+venv/
+node_modules/
+.next/
