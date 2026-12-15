@@ -3,8 +3,8 @@ credentials/
 .env
 .env.*
 *.pem
-# Not part of the backend deployment (the frontend is its own Vercel project).
-frontend/
+# frontend/ must stay uploaded: the sahel-sat project builds it from this repo (Root Directory = frontend).
+# The API function only bundles {backend,data}/** (vercel.json), so frontend sources never reach it.
 .venv/
 venv/
 node_modules/

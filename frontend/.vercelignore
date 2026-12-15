@@ -1,0 +1,6 @@
+# Never upload local secrets or build output (the CLI deploys from frontend/).
+.env
+.env.*
+node_modules
+.next
+.vercel
