@@ -1,4 +1,4 @@
-import type { Analysis, Health, IndexName, LogLevel, WilayasResponse } from "./types";
+import type { Analysis, Health, IndexName, LogLevel, Satellite3D, WilayasResponse } from "./types";
 
 export const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
 
@@ -46,6 +46,17 @@ export const api = {
   ) =>
     getJSON<Analysis>(
       `/api/analyze/${encodeURIComponent(wilaya)}?start_date=${p.start}&end_date=${p.end}&index=${p.index}`,
+      log,
+      signal,
+    ),
+  satellite3d: (
+    log: Logger,
+    wilaya: string,
+    p: { start: string; end: string; overlay: IndexName },
+    signal?: AbortSignal,
+  ) =>
+    getJSON<Satellite3D>(
+      `/api/wilaya/${encodeURIComponent(wilaya)}/satellite-3d?start_date=${p.start}&end_date=${p.end}&overlay=${p.overlay}`,
       log,
       signal,
     ),

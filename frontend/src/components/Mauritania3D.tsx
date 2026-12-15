@@ -5,6 +5,7 @@ import { Canvas } from "@react-three/fiber";
 import type { Position } from "geojson";
 import { useMemo, useState } from "react";
 import * as THREE from "three";
+import GridFloor from "./GridFloor";
 import { ALERT_COLOR } from "@/lib/ascii";
 import type { IndexName, WilayaFeature, WilayasResponse } from "@/lib/types";
 
@@ -38,15 +39,15 @@ function Prism({
   height,
   value,
   index,
-  selected,
-  onSelect,
+  focused,
+  onOpen,
 }: {
   feature: WilayaFeature;
   height: number;
   value: number | null;
   index: IndexName;
-  selected: boolean;
-  onSelect: (name: string) => void;
+  focused: boolean;
+  onOpen: (f: WilayaFeature) => void;
 }) {
   const [hover, setHover] = useState(false);
   const p = feature.properties;
@@ -58,7 +59,8 @@ function Prism({
   const color = ALERT_COLOR[p.alert_level];
   const [lx, ly] = p.label_point ?? [LON0, LAT0];
   const label = project([lx, ly]);
-  const h = selected ? height + 0.35 : height;
+  const h = hover ? height + 0.35 : height;
+  const lit = hover || focused;
 
   return (
     <group>
@@ -67,7 +69,7 @@ function Prism({
         scale={[1, h, 1]}
         onClick={(e) => {
           e.stopPropagation();
-          onSelect(p.NAME_1);
+          onOpen(feature);
         }}
         onPointerOver={(e) => {
           e.stopPropagation();
@@ -80,24 +82,25 @@ function Prism({
         }}
       >
         <meshStandardMaterial
-          color={selected ? "#00FF41" : color}
-          emissive={selected ? "#00FF41" : color}
-          emissiveIntensity={selected ? 0.5 : hover ? 0.4 : 0.12}
+          color={color}
+          emissive={hover ? "#00FF41" : color}
+          emissiveIntensity={hover ? 0.45 : focused ? 0.3 : 0.12}
           roughness={0.7}
           metalness={0.1}
         />
-        <Edges threshold={80} color={selected || hover ? "#CCFFDD" : "#00FF41"} />
+        <Edges threshold={80} color={lit ? "#CCFFDD" : "#00FF41"} />
       </mesh>
       <Html position={[label.x, h + 0.15, -label.y]} center zIndexRange={[50, 0]} style={{ pointerEvents: "none" }}>
         <div
           className={`whitespace-nowrap px-1 text-center text-[9px] leading-tight tracking-wider ${
-            selected || hover ? "border border-phosphor bg-black/85 glow" : "text-phosphor/80"
+            hover ? "glitch border border-phosphor bg-black/85 glow" : focused ? "glow" : "text-phosphor/80"
           }`}
         >
           {p.display_name.toUpperCase()}
-          {(selected || hover) && (
+          {hover && (
             <div style={{ color }}>
               {index} {value != null ? value.toFixed(3) : "--"} · {p.alert_level}
+              <div className="text-phosphor">[ CLICK // DEEP-DIVE ]</div>
             </div>
           )}
         </div>
@@ -106,16 +109,17 @@ function Prism({
   );
 }
 
+/** Full-viewport 3D prism map of Mauritania over the ambient wireframe grid. */
 export default function Mauritania3D({
   wilayas,
-  selected,
+  focused,
   index,
-  onSelect,
+  onOpen,
 }: {
   wilayas: WilayasResponse | null;
-  selected: string | null;
+  focused: string | null;
   index: IndexName;
-  onSelect: (name: string) => void;
+  onOpen: (f: WilayaFeature) => void;
 }) {
   const [spin, setSpin] = useState(true);
   const key = METRIC_KEY[index];
@@ -129,20 +133,13 @@ export default function Mauritania3D({
     return vals.map((v) => (v == null || !nums.length ? MIN_H : MIN_H + ((v - lo) / (hi - lo || 1)) * (MAX_H - MIN_H)));
   }, [wilayas, key]);
 
-  const range = useMemo(() => {
-    const nums = (wilayas?.features ?? []).map((f) => f.properties[key]).filter((v): v is number => v != null);
-    return nums.length ? [Math.min(...nums), Math.max(...nums)] : null;
-  }, [wilayas, key]);
-
   return (
-    <div className="relative h-full w-full bg-void">
-      <Canvas camera={{ position: [0, 13, 10.5], fov: 45 }} dpr={[1, 2]}>
-        <color attach="background" args={["#050505"]} />
-        <fog attach="fog" args={["#050505", 18, 34]} />
+    <div className="absolute inset-0">
+      <Canvas camera={{ position: [0, 19, 17.5], fov: 40 }} dpr={[1, 2]}>
+        <GridFloor />
         <ambientLight intensity={0.55} />
         <directionalLight position={[6, 12, 4]} intensity={1.2} />
         <pointLight position={[-6, 6, -6]} intensity={30} color="#00FF41" />
-        <gridHelper args={[30, 30, "#00FF41", "#0b3d17"]} position={[0, -0.01, 0]} />
         {wilayas?.features.map((f, i) => (
           <Prism
             key={f.properties.NAME_1}
@@ -150,40 +147,33 @@ export default function Mauritania3D({
             height={heights[i]}
             value={f.properties[key]}
             index={index}
-            selected={f.properties.NAME_1 === selected}
-            onSelect={onSelect}
+            focused={f.properties.NAME_1 === focused}
+            onOpen={onOpen}
           />
         ))}
         <OrbitControls
           autoRotate={spin}
-          autoRotateSpeed={0.6}
+          autoRotateSpeed={0.5}
           enableDamping
           maxPolarAngle={Math.PI / 2.1}
-          minDistance={5}
-          maxDistance={28}
+          minDistance={6}
+          maxDistance={40}
         />
       </Canvas>
 
-      <div className="pointer-events-none absolute left-2 top-2 text-[10px] leading-tight tracking-wider">
-        <div className="glow">[VIEWPORT: MAURITANIA_3D // PRISM MAP]</div>
-        <div className="text-phosphor-dim">
-          HEIGHT = MEAN_{index} (90D) {range ? `· ${range[0].toFixed(3)} → ${range[1].toFixed(3)}` : ""}
-        </div>
-        <div className="text-phosphor-dim">COLOUR = ALERT LEVEL · DRAG = ORBIT · WHEEL = ZOOM</div>
-      </div>
       <div className="absolute bottom-2 right-2 flex gap-1 text-[10px]">
         {(["LOW", "MODERATE", "HIGH", "CRITICAL"] as const).map((l) => (
-          <span key={l} className="border border-phosphor/30 bg-black/80 px-1" style={{ color: ALERT_COLOR[l] }}>
+          <span key={l} className="glass px-1" style={{ color: ALERT_COLOR[l] }}>
             ■ {l}
           </span>
         ))}
-        <button className="term-btn bg-black/80" data-active={spin} onClick={() => setSpin((s) => !s)}>
+        <button className="term-btn glass" data-active={spin} onClick={() => setSpin((s) => !s)}>
           AUTO_ROTATE {spin ? "ON" : "OFF"}
         </button>
       </div>
-      {!wilayas?.summary_ready && (
-        <div className="glow-amber blink absolute left-1/2 top-2 -translate-x-1/2 text-[11px]">
-          &gt; NATIONAL SWEEP IN PROGRESS — HEIGHTS PENDING…
+      {wilayas && !wilayas.summary_ready && (
+        <div className="glow-amber blink pointer-events-none absolute bottom-10 left-1/2 -translate-x-1/2 text-[11px]">
+          &gt; NATIONAL SWEEP IN PROGRESS — PRISM HEIGHTS PENDING…
         </div>
       )}
     </div>

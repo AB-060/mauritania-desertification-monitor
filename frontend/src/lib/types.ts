@@ -86,3 +86,55 @@ export interface LogLine {
   level: LogLevel;
   msg: string;
 }
+
+// ---- /api/wilaya/{name}/satellite-3d ----
+export type PointStatus = "CRITICAL_DESERT" | "SPARSE_ARID" | "MODERATE_VEG" | "DENSE_VEG" | "UNKNOWN";
+
+export interface SamplePoint {
+  id: number;
+  latitude: number;
+  longitude: number;
+  savi: number | null;
+  ndvi: number | null;
+  ndwi: number | null;
+  bsi: number | null;
+  elevation: number | null;
+  valid_observations: number | null;
+  acquisition_date: string | null;
+  status: PointStatus;
+}
+
+export interface ElevationGrid {
+  rows: number;
+  cols: number;
+  values: (number | null)[];
+  min: number | null;
+  max: number | null;
+  source: string;
+}
+
+export interface Satellite3D {
+  wilaya: string;
+  display_name: string;
+  dataset: string;
+  start_date: string;
+  end_date: string;
+  image_count: number;
+  cloud_filter: string;
+  area_km2: number;
+  bbox: [number, number, number, number];
+  bbox_km: [number, number];
+  geometry: Polygon | MultiPolygon;
+  texture: {
+    true_color_url: string;
+    overlay_url: string;
+    overlay_index: IndexName;
+    overlay_vis: { min: number; max: number; palette: string[] };
+    dimensions: number;
+  };
+  elevation: ElevationGrid;
+  sample_points: SamplePoint[];
+  pixel_resolution_m: number;
+  compute_seconds: number;
+  cached: boolean;
+}

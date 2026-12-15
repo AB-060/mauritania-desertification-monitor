@@ -12,21 +12,24 @@
 
 SAHEL-SAT is a dashboard for monitoring vegetation and desertification in Mauritania. For each Wilaya it computes the
 Sahel-adapted spectral indices **SAVI, NDVI, NDWI and BSI** from cloud-masked Sentinel-2 Surface Reflectance with
-Google Earth Engine. The results are shown in a tactical terminal UI: a live raster overlay on a Leaflet map, a 3D prism map of Mauritania,
-a 3D chart of the 12-month trends, ASCII telemetry and alert levels.
+Google Earth Engine. The results are shown in a tactical terminal UI: a full-screen 3D prism map of Mauritania over a
+wireframe grid, a per-Wilaya 3D slab textured with real Sentinel-2 imagery and SRTM relief, a 3D chart of the 12-month
+trends, ASCII telemetry and alert levels.
 
 ## Architecture
 
 ```
-┌────────────────────────────┐   HTTP/JSON    ┌──────────────────────────────┐   ee API   ┌──────────────────────┐
-│ frontend/ (Next.js 16)     │ ─────────────▶ │ backend/ (FastAPI)           │ ─────────▶ │ Google Earth Engine  │
-│  App Router + Tailwind v4  │                │  main.py      routes + CORS  │            │ COPERNICUS/          │
-│  react-leaflet map + three │ ◀───────────── │  analysis.py  zonal stats,   │ ◀───────── │  S2_SR_HARMONIZED    │
-│  ASCII / glitch HUD        │   XYZ tiles    │               tiles, trends  │  getMapId  └──────────────────────┘
-└────────────────────────────┘ ◀── direct ─── │  gee_client.py auth, masking,│
-                                  from GEE    │               indices        │
+┌────────────────────────────┐   HTTP/JSON    ┌──────────────────────────────┐   ee API    ┌──────────────────────┐
+│ frontend/ (Next.js 16)     │ ─────────────▶ │ backend/ (FastAPI)           │ ──────────▶ │ Google Earth Engine  │
+│  App Router + Tailwind v4  │                │  main.py        routes, CORS │             │ COPERNICUS/          │
+│  three / react-three-fiber │ ◀───────────── │  analysis.py    zonal stats, │ ◀────────── │  S2_SR_HARMONIZED    │
+│  ASCII / glitch HUD        │                │                 tiles, trend │ getMapId,   │ USGS/SRTMGL1_003     │
+└────────────────────────────┘ ◀── direct ─── │  satellite3d.py textures,    │ getThumbURL └──────────────────────┘
+                                  from GEE    │                 SRTM, points │
+                                  (PNG/XYZ)   │  gee_client.py  auth, mask,  │
+                                              │                 indices      │
                                               └──────────────┬───────────────┘
-                                                             │ geopandas
+                                                             │ shapely
                                               data/boundaries/mauritania_wilayas.geojson (NAME_1)
 ```
 
@@ -144,17 +147,23 @@ per function instance (1 h for analyses, 6 h for the national summary). A cold s
 
 ## Using the console
 
-- A 1.5 s boot sequence plays on load; press **Esc** or **Enter**, or click *Skip*, to skip it.
-- Trarza is analysed automatically on load. To analyse another Wilaya, click its row in the sidebar or its polygon on
-  the map.
-- Choose the overlay with the `SAVI`, `NDVI`, `NDWI` or `BSI` buttons. After changing `[START_DATE]` or `[END_DATE]`,
-  press **▶ EXECUTE**. Sentinel-2 SR data starts on 2017-03-28.
-- **2D MAP / 3D MAURITANIE** switches the viewport. The 3D view extrudes each Wilaya: height is its 90-day mean of the
-  selected index, colour is its alert level. Drag to orbit, scroll to zoom, click a Wilaya to analyse it.
-- **TREND_3D** (bottom right) shows the 12 monthly means of SAVI, BSI and the selected index as 3D bars. Each series is
-  scaled to its own range; hover a bar to read its exact value.
-- A fresh analysis takes about 8–15 s, and the Earth Engine tiles render progressively. The `[LAST_EVENT]` line under
-  the map shows the latest API request or GEE step.
+- **Boot intro.** On the first visit of a browser session an ASCII nomad walks across the desert, plants a flag, and the
+  camera zooms onto the unfurling Mauritanian flag (about 12 s). Press **Esc** or **Enter**, or click
+  `[ SKIP_INTRO // ESC ]`, to skip it.
+- **National grid (`/`).** The 3D prism map fills the screen over the wireframe grid: each Wilaya's height is its 90-day
+  mean of the selected index and its colour is its alert level. Drag to orbit, scroll to zoom.
+- The top bar holds the index switch (`SAVI | NDVI | NDWI | BSI`), the `[START_DATE]` / `[END_DATE]` window,
+  **▶ EXECUTE**, `ZONAL_TELEMETRY` and `TREND_3D` (12 monthly means as 3D bars; hover for exact values). Sentinel-2 SR
+  data starts on 2017-03-28. Telemetry targets Trarza on load; the `◎` button on a Wilaya row re-targets it.
+- **Deep-dive (`/wilaya/[slug]`).** Click a Wilaya row or its prism to open it. The Wilaya is rendered as a slab cut along
+  its border, textured with the Sentinel-2 true-colour composite and raised by SRTM elevation (exaggerated; range shown
+  in `SCENE_INTEL`). Toggle `[ TEXTURE: TRUE_COLOR_SAT | <INDEX>_HEATMAP ]`, and size the pillars by SAVI or BSI.
+  Each pillar stands on a sample point; hover or click it (or its row in `SAMPLE_PILLARS`) for its coordinates
+  (decimal and DMS), 10 m pixel indices, elevation and scene metadata. `[ < RETURN_TO_NATIONAL_GRID ]` goes back with the
+  same index and dates.
+- The deep-dive data takes about 20–40 s on first request; the texture PNGs then render on Earth Engine's side, which
+  can take up to a minute for a large Wilaya. Results are cached for 1 h. The faint log at the bottom shows the latest
+  API requests and GEE steps.
 
 ## Security notes
 

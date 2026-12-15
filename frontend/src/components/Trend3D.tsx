@@ -84,7 +84,15 @@ function Bars({ rows, months }: { rows: Row[]; months: string[] }) {
   );
 }
 
-export default function Trend3D({ analysis, busy }: { analysis: Analysis | null; busy: boolean }) {
+export default function Trend3D({
+  analysis,
+  busy,
+  className = "",
+}: {
+  analysis: Analysis | null;
+  busy: boolean;
+  className?: string;
+}) {
   const rows = useMemo<Row[]>(() => {
     if (!analysis) return [];
     const t = analysis.trend;
@@ -98,15 +106,14 @@ export default function Trend3D({ analysis, busy }: { analysis: Analysis | null;
   }, [analysis]);
 
   return (
-    <section className="panel flex min-h-0 flex-col">
-      <div className="panel-title flex justify-between">
+    <section className={`glass flex min-h-0 flex-col ${className}`}>
+      <div className="flex justify-between px-2 pt-1 font-display text-[11px] tracking-[0.18em]">
         <span>TREND_3D :: 12-MONTH SPECTRAL MATRIX</span>
         <span className="text-phosphor-dim">{analysis ? `[${analysis.display_name.toUpperCase()}]` : "[STANDBY]"}</span>
       </div>
       <div className={`relative min-h-0 flex-1 ${busy ? "opacity-50" : ""}`}>
         {rows.length ? (
-          <Canvas camera={{ position: [8.5, 8, 14], fov: 40 }} dpr={[1, 2]}>
-            <color attach="background" args={["#020402"]} />
+          <Canvas camera={{ position: [8.5, 8, 14], fov: 40 }} dpr={[1, 2]} gl={{ alpha: true }}>
             <ambientLight intensity={0.6} />
             <directionalLight position={[5, 8, 5]} intensity={1.1} />
             <gridHelper args={[14, 14, "#00FF41", "#0b3d17"]} />
