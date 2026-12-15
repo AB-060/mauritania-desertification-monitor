@@ -16,7 +16,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend import analysis, gee_client
+from backend import analysis, gee_client, satellite3d
 
 log = logging.getLogger("sahel-sat")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -147,6 +147,36 @@ def analyze(
         result = analysis.analyze(row, start, end, index)
     except Exception as exc:  # noqa: BLE001
         log.exception("Analysis failed")
+        raise HTTPException(502, f"Earth Engine computation failed: {exc}") from exc
+    if result["image_count"] == 0:
+        raise HTTPException(404, "No Sentinel-2 scenes under 15% cloud for this window")
+    return result
+
+
+@app.get("/api/wilaya/{wilaya_name}/satellite-3d")
+def satellite_3d(
+    wilaya_name: str,
+    start_date: date | None = Query(None, description="YYYY-MM-DD, default today-90d"),
+    end_date: date | None = Query(None, description="YYYY-MM-DD, default today"),
+    overlay: Literal["SAVI", "NDVI", "NDWI", "BSI"] = Query("SAVI", description="Spectral heatmap overlay"),
+):
+    """Sentinel-2 true-colour texture, SRTM relief and sample pillars for one Wilaya."""
+    row = analysis.find_wilaya(wilaya_name)
+    if row is None:
+        raise HTTPException(404, f"Unknown wilaya '{wilaya_name}'")
+    d_start, d_end = analysis.default_window()
+    start = start_date.isoformat() if start_date else d_start
+    end = end_date.isoformat() if end_date else d_end
+    if start >= end:
+        raise HTTPException(422, "start_date must be before end_date")
+    if start < "2017-03-28":
+        raise HTTPException(422, "Sentinel-2 SR harmonized coverage begins 2017-03-28")
+    if not (gee_client.is_initialized() or _try_init()):
+        raise HTTPException(503, f"Earth Engine unavailable: {_gee_error}")
+    try:
+        result = satellite3d.satellite_3d(row, start, end, overlay)
+    except Exception as exc:  # noqa: BLE001
+        log.exception("Satellite 3D build failed")
         raise HTTPException(502, f"Earth Engine computation failed: {exc}") from exc
     if result["image_count"] == 0:
         raise HTTPException(404, "No Sentinel-2 scenes under 15% cloud for this window")

@@ -50,6 +50,7 @@ XYZ tile URL, and builds a 12-month trend of monthly means.
 | `GET /api/health` | GEE connection status, project ID, dataset, Wilaya count |
 | `GET /api/wilayas?wait=true` | GeoJSON boundaries and national 90-day risk summary per Wilaya (one `reduceRegions` call, cached 6 h). With `wait=false`, returns boundaries right away while the summary is still computing |
 | `GET /api/analyze/{wilaya}?start_date=&end_date=&index=` | Zonal stats, land-class percentages, alert level, GEE tile URL and 12-month trend. Defaults: last 90 days, `SAVI`. Results cached 1 h |
+| `GET /api/wilaya/{wilaya}/satellite-3d?start_date=&end_date=&overlay=` | Sentinel-2 true-colour (B4/B3/B2, 0–3000, γ 1.3) and spectral-overlay PNG textures (`getThumbURL`, 1024 px, EPSG:4326, clipped to the Wilaya), bounding box, simplified polygon, SRTM (`USGS/SRTMGL1_003`) elevation grid, and 15–25 sample points with per-pixel SAVI/NDVI/NDWI/BSI, elevation, latest cloud-free date and class. Cached 1 h. The texture PNGs render on first fetch, which can take ~1 min for a large Wilaya |
 
 The `wilaya` path parameter matches `NAME_1` and is case- and space-insensitive: `Trarza`, `hodh el gharbi` and
 `TirisZemmour` all work.
