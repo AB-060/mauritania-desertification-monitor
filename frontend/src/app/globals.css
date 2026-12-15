@@ -226,3 +226,49 @@ body {
 .basemap-dim {
   filter: brightness(0.6) contrast(1.15) saturate(0.6);
 }
+
+/* ---- Boot sequence (ASCII walker) phases ---- */
+.boot-flag,
+.boot-title {
+  opacity: 0;
+  transition: opacity 700ms ease;
+}
+.boot-flag {
+  mix-blend-mode: screen;
+}
+.boot-root[data-phase="title"] .boot-flag,
+.boot-root[data-phase="title"] .boot-title {
+  opacity: 0.94;
+}
+.boot-root[data-phase="zoom"] .boot-canvas {
+  filter: drop-shadow(-2px 0 rgba(255, 0, 60, 0.55)) drop-shadow(2px 0 rgba(0, 200, 255, 0.55));
+  animation: boot-jitter 0.45s infinite steps(1);
+}
+.boot-root[data-phase="zoom"] .boot-hud {
+  text-shadow:
+    -1.5px 0 rgba(255, 0, 60, 0.8),
+    1.5px 0 rgba(0, 200, 255, 0.8);
+}
+.boot-root[data-phase="out"] {
+  opacity: 0;
+  transition: opacity 500ms ease;
+}
+@keyframes boot-jitter {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-1px, 0); }
+  40% { transform: translate(1px, 1px); }
+  60% { transform: translate(0, -1px); }
+  80% { transform: translate(1px, 0); }
+}
+.boot-canvas {
+  transition: filter 700ms ease;
+}
+.boot-root[data-phase="title"] .boot-canvas {
+  filter: brightness(0.45) saturate(0.8);
+}
+.boot-title h1,
+.boot-title div {
+  background: rgba(5, 5, 5, 0.72);
+  display: inline-block;
+  padding: 2px 14px;
+}

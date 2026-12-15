@@ -32,9 +32,11 @@ const S2_EPOCH = "2017-03-28";
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 const DEFAULT_WILAYA = "Trarza";
 const MAX_LOG = 50;
+const BOOT_KEY = "sahel-sat:boot-played";
 
 export default function Console() {
-  const [booting, setBooting] = useState(true);
+  // The intro plays once per browser session (not again when returning from a Wilaya page).
+  const [booting, setBooting] = useState(() => !sessionStorage.getItem(BOOT_KEY));
   const [health, setHealth] = useState<Health | null | "offline">(null);
   const [wilayas, setWilayas] = useState<WilayasResponse | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -189,7 +191,10 @@ export default function Console() {
   const onTileError = useCallback(() => {
     tileBuf.current.err++;
   }, []);
-  const onBootDone = useCallback(() => setBooting(false), []);
+  const onBootDone = useCallback(() => {
+    sessionStorage.setItem(BOOT_KEY, "1");
+    setBooting(false);
+  }, []);
 
   return (
     <div className="flex h-screen flex-col gap-1.5 p-1.5">
