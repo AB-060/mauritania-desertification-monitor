@@ -1,6 +1,9 @@
 "use client";
 
-import { Html, OrbitControls } from "@react-three/drei";
+import { OrbitControls } from "@react-three/drei";
+import NoWebGL from "./NoWebGL";
+import SceneLabel from "./SceneLabel";
+import { hasWebGL } from "@/lib/webgl";
 import { Canvas } from "@react-three/fiber";
 import { useMemo, useState } from "react";
 import type { Analysis } from "@/lib/types";
@@ -53,32 +56,27 @@ function Bars({ rows, months }: { rows: Row[]; months: string[] }) {
                     opacity={active ? 1 : 0.82}
                   />
                   {active && (
-                    <Html position={[0, h / 2 + 0.3, 0]} center style={{ pointerEvents: "none" }}>
+                    <SceneLabel position={[0, h / 2 + 0.3, 0]}>
                       <div className="whitespace-nowrap border border-phosphor bg-black/90 px-1 text-[10px] glow">
                         {row.label} {months[m]} :: {v.toFixed(4)}
                       </div>
-                    </Html>
+                    </SceneLabel>
                   )}
                 </mesh>
               );
             })}
-            <Html position={[x0 - 1.1, 0.1, z0 + r * ROW_GAP]} center style={{ pointerEvents: "none" }}>
+            <SceneLabel position={[x0 - 1.1, 0.1, z0 + r * ROW_GAP]}>
               <div className="whitespace-nowrap text-[10px] tracking-wider" style={{ color: row.color }}>
                 {row.label}
               </div>
-            </Html>
+            </SceneLabel>
           </group>
         );
       })}
       {months.map((mo, m) => (
-        <Html
-          key={mo}
-          position={[x0 + m * GAP, 0, z0 + rows.length * ROW_GAP - 0.4]}
-          center
-          style={{ pointerEvents: "none" }}
-        >
+        <SceneLabel key={mo} position={[x0 + m * GAP, 0, z0 + rows.length * ROW_GAP - 0.4]}>
           <div className="text-[9px] text-phosphor-dim">{mo.slice(5)}</div>
-        </Html>
+        </SceneLabel>
       ))}
     </group>
   );
@@ -112,7 +110,9 @@ export default function Trend3D({
         <span className="text-phosphor-dim">{analysis ? `[${analysis.display_name.toUpperCase()}]` : "[STANDBY]"}</span>
       </div>
       <div className={`relative min-h-0 flex-1 ${busy ? "opacity-50" : ""}`}>
-        {rows.length ? (
+        {rows.length && !hasWebGL() ? (
+          <NoWebGL compact />
+        ) : rows.length ? (
           <Canvas camera={{ position: [8.5, 8, 14], fov: 40 }} dpr={[1, 2]} gl={{ alpha: true }}>
             <ambientLight intensity={0.6} />
             <directionalLight position={[5, 8, 5]} intensity={1.1} />

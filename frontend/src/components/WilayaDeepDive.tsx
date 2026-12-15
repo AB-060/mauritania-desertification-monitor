@@ -5,12 +5,17 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ControlBar, LogTicker, OfflineOverlay, useGeeLog } from "./Hud";
+import NoWebGL from "./NoWebGL";
 import TelemetryHud from "./TelemetryHud";
 import type { PillarMetric, TexState, TextureMode } from "./WilayaSlab3D";
 import { ApiError, api } from "@/lib/api";
 import { fmt } from "@/lib/ascii";
 import type { Analysis, Health, IndexName, SamplePoint, Satellite3D } from "@/lib/types";
-import { type AnalysisWindow, STATUS_COLOR, dms, windowFromParams, windowQuery } from "@/lib/wilaya";
+import { hasWebGL } from "@/lib/webgl";
+import { type AnalysisWindow, STATUS_COLOR, WILAYA_SLUGS, dms, windowFromParams, windowQuery } from "@/lib/wilaya";
+
+const alnum = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+const isKnownWilaya = (slug: string) => WILAYA_SLUGS.some((w) => alnum(w) === alnum(decodeURIComponent(slug)));
 
 const WilayaSlab3D = dynamic(() => import("./WilayaSlab3D"), {
   ssr: false,
@@ -76,8 +81,11 @@ export default function WilayaDeepDive({ slug }: { slug: string }) {
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [busy, setBusy] = useState(false);
   const [aBusy, setABusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [aError, setAError] = useState<string | null>(null);
+  const [fetchError, setError] = useState<string | null>(null);
+  const [aFetchError, setAError] = useState<string | null>(null);
+  const slugError = isKnownWilaya(slug) ? null : `Unknown wilaya '${slug}' — valid: ${WILAYA_SLUGS.join(", ")}`;
+  const error = slugError ?? fetchError;
+  const aError = slugError ?? aFetchError;
   const [mode, setMode] = useState<TextureMode>("TRUE_COLOR");
   const [metric, setMetric] = useState<PillarMetric>("SAVI");
   const [hover, setHover] = useState<number | null>(null);
@@ -151,14 +159,15 @@ export default function WilayaDeepDive({ slug }: { slug: string }) {
       .then((h) => {
         if (cancelled) return;
         setHealth(h);
-        loadRef.current(windowFromParams(new URLSearchParams(window.location.search)));
+        // Unknown slug: answered locally (see slugError) instead of firing requests that 404.
+        if (isKnownWilaya(slug)) loadRef.current(windowFromParams(new URLSearchParams(window.location.search)));
       })
       .catch(() => !cancelled && setHealth("offline"));
     return () => {
       cancelled = true;
       abortRef.current?.abort();
     };
-  }, [log]);
+  }, [log, slug]);
 
   const onTexState = useCallback(
     (which: TextureMode, s: TexState) => {
@@ -188,7 +197,9 @@ export default function WilayaDeepDive({ slug }: { slug: string }) {
   return (
     <div className="relative h-screen w-screen overflow-hidden">
       <div className="absolute inset-0">
-        {data ? (
+        {data && !hasWebGL() ? (
+          <NoWebGL />
+        ) : data ? (
           <WilayaSlab3D
             data={data}
             mode={mode}

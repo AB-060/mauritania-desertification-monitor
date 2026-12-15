@@ -1,6 +1,7 @@
 "use client";
 
-import { Html, Line, OrbitControls } from "@react-three/drei";
+import { Line, OrbitControls } from "@react-three/drei";
+import SceneLabel from "./SceneLabel";
 import { Canvas, useFrame } from "@react-three/fiber";
 import type { Position } from "geojson";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -332,13 +333,13 @@ function Pillar({
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
       {/* Always mounted (drei Html roots warn when unmounted mid-render); shown when active. */}
-      <Html position={[0, h + 0.25, 0]} center style={{ pointerEvents: "none" }} zIndexRange={[40, 0]}>
+      <SceneLabel position={[0, h + 0.25, 0]}>
         {active && (
           <div className="glitch whitespace-nowrap border border-phosphor bg-black/85 px-1 text-[10px]" style={{ color }}>
             P{String(p.id).padStart(2, "0")} :: {metric} {(metric === "SAVI" ? p.savi : p.bsi)?.toFixed(3) ?? "--"}
           </div>
         )}
-      </Html>
+      </SceneLabel>
     </group>
   );
 }

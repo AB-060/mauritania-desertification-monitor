@@ -1,6 +1,9 @@
 "use client";
 
-import { Edges, Html, OrbitControls } from "@react-three/drei";
+import { Edges, OrbitControls } from "@react-three/drei";
+import NoWebGL from "./NoWebGL";
+import SceneLabel from "./SceneLabel";
+import { hasWebGL } from "@/lib/webgl";
 import { Canvas } from "@react-three/fiber";
 import type { Position } from "geojson";
 import { useMemo, useState } from "react";
@@ -90,7 +93,7 @@ function Prism({
         />
         <Edges threshold={80} color={lit ? "#CCFFDD" : "#00FF41"} />
       </mesh>
-      <Html position={[label.x, h + 0.15, -label.y]} center zIndexRange={[50, 0]} style={{ pointerEvents: "none" }}>
+      <SceneLabel position={[label.x, h + 0.15, -label.y]}>
         <div
           className={`whitespace-nowrap px-1 text-center text-[9px] leading-tight tracking-wider ${
             hover ? "glitch border border-phosphor bg-black/85 glow" : focused ? "glow" : "text-phosphor/80"
@@ -104,7 +107,7 @@ function Prism({
             </div>
           )}
         </div>
-      </Html>
+      </SceneLabel>
     </group>
   );
 }
@@ -132,6 +135,8 @@ export default function Mauritania3D({
     const hi = Math.max(...nums);
     return vals.map((v) => (v == null || !nums.length ? MIN_H : MIN_H + ((v - lo) / (hi - lo || 1)) * (MAX_H - MIN_H)));
   }, [wilayas, key]);
+
+  if (!hasWebGL()) return <NoWebGL />;
 
   return (
     <div className="absolute inset-0">
