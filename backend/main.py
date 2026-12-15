@@ -13,10 +13,10 @@ from contextlib import asynccontextmanager
 from datetime import date
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend import analysis, gee_client, satellite3d
+from backend import analysis, gee_client, report, satellite3d
 
 log = logging.getLogger("sahel-sat")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -60,6 +60,7 @@ app.add_middleware(
     allow_origins=[o.strip() for o in _origins if o.strip()],
     allow_methods=["GET"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition"],
 )
 
 
@@ -181,3 +182,39 @@ def satellite_3d(
     if result["image_count"] == 0:
         raise HTTPException(404, "No Sentinel-2 scenes under 15% cloud for this window")
     return result
+
+
+DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+
+@app.get("/api/wilaya/{wilaya_name}/report.docx")
+def report_docx(
+    wilaya_name: str,
+    start_date: date | None = Query(None, description="YYYY-MM-DD, default today-90d"),
+    end_date: date | None = Query(None, description="YYYY-MM-DD, default today"),
+    index: Literal["SAVI", "NDVI", "NDWI", "BSI"] = Query("SAVI"),
+):
+    """Executive Word report (cover, maps, formulas, zonal results, GPS points, recommendations)."""
+    row = analysis.find_wilaya(wilaya_name)
+    if row is None:
+        raise HTTPException(404, f"Unknown wilaya '{wilaya_name}'")
+    d_start, d_end = analysis.default_window()
+    start = start_date.isoformat() if start_date else d_start
+    end = end_date.isoformat() if end_date else d_end
+    if start >= end:
+        raise HTTPException(422, "start_date must be before end_date")
+    if start < "2017-03-28":
+        raise HTTPException(422, "Sentinel-2 SR harmonized coverage begins 2017-03-28")
+    if not (gee_client.is_initialized() or _try_init()):
+        raise HTTPException(503, f"Earth Engine unavailable: {_gee_error}")
+    try:
+        content = report.build_docx(row, start, end, index)
+    except Exception as exc:  # noqa: BLE001
+        log.exception("Report generation failed")
+        raise HTTPException(502, f"Report generation failed: {exc}") from exc
+    filename = report.report_filename(row, start, end)
+    return Response(
+        content,
+        media_type=DOCX_MIME,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store"},
+    )

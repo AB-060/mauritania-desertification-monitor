@@ -5,3 +5,6 @@ earthengine-api
 shapely
 pydantic
 python-dotenv
+# DOCX report generator (backend/report.py)
+python-docx
+matplotlib

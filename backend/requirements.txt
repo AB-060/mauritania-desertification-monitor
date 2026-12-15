@@ -6,3 +6,5 @@ shapely
 pydantic
 python-dotenv
 httpx
+python-docx
+matplotlib

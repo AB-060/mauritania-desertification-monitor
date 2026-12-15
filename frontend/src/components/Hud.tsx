@@ -1,44 +1,27 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, type ReactNode } from "react";
 import { API_BASE } from "@/lib/api";
 import { THEMES, useBlueprint } from "@/lib/theme";
-import { INDICES, type Health, type IndexName, type LogLevel, type LogLine } from "@/lib/types";
+import { INDICES, type IndexName, type LogLevel } from "@/lib/types";
 import { S2_EPOCH, isoDay } from "@/lib/wilaya";
 
-const MAX_LOG = 40;
-
-/** Rolling GEE/API event log shared by the HUD ticker. */
+/**
+ * GEE/API event logger handed to the API client. The on-screen log box was removed,
+ * so events only reach the browser console's verbose level for debugging.
+ */
 export function useGeeLog() {
-  const [logs, setLogs] = useState<LogLine[]>([]);
-  const [requests, setRequests] = useState(0);
-  const id = useRef(0);
   const log = useCallback((level: LogLevel, msg: string) => {
-    const t = new Date().toISOString().slice(11, 19);
-    if (msg.startsWith("GET ")) setRequests((n) => n + 1);
-    setLogs((prev) => {
-      const next = [...prev, { id: ++id.current, t, level, msg }];
-      return next.length > MAX_LOG ? next.slice(-MAX_LOG) : next;
-    });
+    console.debug(`[sahel-sat:${level}] ${msg}`);
   }, []);
-  return { logs, log, requests };
-}
-
-/** Live UTC clock (client-only). */
-function useUtc() {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const iv = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(iv);
-  }, []);
-  return now.toISOString().slice(11, 19);
+  return { log };
 }
 
 /** `[ THEME: COBALT_BLUEPRINT | SLATE_DAYLIGHT | DARK_CAD ]` */
 export function ThemeSwitcher() {
   const { theme, setTheme } = useBlueprint();
   return (
-    <div className="flex items-center gap-1" role="radiogroup" aria-label="Colour theme">
+    <div className="flex items-center gap-1 whitespace-nowrap" role="radiogroup" aria-label="Colour theme">
       <span className="bp-label">[ THEME:</span>
       {THEMES.map((t, i) => (
         <span key={t} className="flex items-center gap-1">
@@ -59,7 +42,7 @@ export function ThemeSwitcher() {
   );
 }
 
-/** Top strip: index switch, date window, execute — and the theme switcher on the right. */
+/** Top strip: index switch, date window, execute, plus optional trailing actions. */
 export function ControlBar({
   leading,
   index,
@@ -71,8 +54,10 @@ export function ControlBar({
   onExecute,
   busy,
   canExecute = true,
+  trailing,
 }: {
   leading?: ReactNode;
+  trailing?: ReactNode;
   index: IndexName;
   onIndex: (i: IndexName) => void;
   start: string;
@@ -114,58 +99,7 @@ export function ControlBar({
       <button className="bp-btn" data-active={!busy && canExecute} disabled={!canExecute || busy} onClick={onExecute}>
         {busy ? "Computing…" : "▶ Execute"}
       </button>
-      <div className="ml-auto">
-        <ThemeSwitcher />
-      </div>
-    </div>
-  );
-}
-
-/** Uplink status: GEE connection, request counter, UTC clock. */
-export function StatusStrip({ health, requests }: { health: Health | null | "offline"; requests: number }) {
-  const utc = useUtc();
-  const gee =
-    health === null
-      ? ["text-bp-warn", "HANDSHAKE…"]
-      : health === "offline"
-        ? ["text-bp-alert", "OFFLINE"]
-        : health.gee_connected
-          ? ["text-bp-ok", "ONLINE"]
-          : ["text-bp-alert", "DEGRADED"];
-  return (
-    <div className="bp-panel bp-num flex items-center gap-3 px-2.5 py-1 text-[12px]">
-      <span>
-        <span className="bp-label">GEE</span> <span className={`font-semibold ${gee[0]}`}>{gee[1]}</span>
-      </span>
-      <span>
-        <span className="bp-label">REQ</span> {String(requests).padStart(3, "0")}
-      </span>
-      <span>
-        <span className="bp-label">UTC</span> {utc}
-      </span>
-    </div>
-  );
-}
-
-const LEVEL_CLASS: Record<LogLevel, string> = {
-  info: "text-bp-dim",
-  ok: "text-bp-ok",
-  warn: "text-bp-warn",
-  error: "text-bp-alert",
-  gee: "text-bp-accent",
-};
-
-/** Latest GEE/API events, as a compact command-line stream. */
-export function LogTicker({ logs, lines = 3 }: { logs: LogLine[]; lines?: number }) {
-  const tail = logs.slice(-lines);
-  if (!tail.length) return null;
-  return (
-    <div className="bp-panel pointer-events-none max-w-[min(70ch,100%)] px-2.5 py-1 text-[12px] leading-[1.5]">
-      {tail.map((l) => (
-        <div key={l.id} className={`break-all ${LEVEL_CLASS[l.level]}`}>
-          <span className="text-bp-dim">{l.t}</span> {l.msg}
-        </div>
-      ))}
+      {trailing}
     </div>
   );
 }

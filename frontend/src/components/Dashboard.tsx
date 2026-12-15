@@ -4,12 +4,12 @@ import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import BootSequence from "./BootSequence";
-import { ControlBar, LogTicker, OfflineOverlay, StatusStrip, useGeeLog } from "./Hud";
+import { OfflineOverlay, ThemeSwitcher, useGeeLog } from "./Hud";
 import TelemetryHud from "./TelemetryHud";
 import WilayaList from "./WilayaList";
 import { API_BASE, api } from "@/lib/api";
 import { BlueprintShell } from "@/lib/theme";
-import type { Analysis, Health, IndexName, WilayaFeature, WilayasResponse } from "@/lib/types";
+import type { Analysis, Health, WilayaFeature, WilayasResponse } from "@/lib/types";
 import { type AnalysisWindow, wilayaSlug, windowFromParams, windowQuery } from "@/lib/wilaya";
 
 const Mauritania3D = dynamic(() => import("./Mauritania3D"), {
@@ -29,11 +29,12 @@ export default function Dashboard() {
   const [health, setHealth] = useState<Health | null | "offline">(null);
   const [wilayas, setWilayas] = useState<WilayasResponse | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
-  const [win, setWin] = useState<AnalysisWindow>(() => windowFromParams(params));
+  // The analysis window comes from the URL (set on the Wilaya page); this page has no date controls.
+  const [win] = useState<AnalysisWindow>(() => windowFromParams(params));
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { logs, log, requests } = useGeeLog();
+  const { log } = useGeeLog();
   const abortRef = useRef<AbortController | null>(null);
 
   // Keep the analysis window in the URL so it survives the Wilaya round-trip.
@@ -130,13 +131,6 @@ export default function Dashboard() {
     };
   }, [log]);
 
-  const changeIndex = (idx: IndexName) => {
-    const next = { ...win, index: idx };
-    setWin(next);
-    log("info", `INDEX SWITCH :: ${idx}`);
-    if (focused) runAnalysis(focused, next);
-  };
-
   const openWilaya = useCallback(
     (f: WilayaFeature) => {
       log("info", `DEEP-DIVE :: [WILAYA: ${f.properties.display_name.toUpperCase()}]`);
@@ -156,40 +150,24 @@ export default function Dashboard() {
         {/* Blueprint grid background + centred 3D prism model */}
         <Mauritania3D wilayas={wilayas} focused={focused} index={win.index} onOpen={openWilaya} />
 
-        {/* HUD layer: top bar + left selector; the centre stays open for the model */}
-        <div className="pointer-events-none absolute inset-2 z-10 flex flex-col gap-2">
-          <div className="pointer-events-auto">
-            <ControlBar
-              index={win.index}
-              onIndex={changeIndex}
-              start={win.start}
-              end={win.end}
-              onStart={(d) => setWin((w) => ({ ...w, start: d }))}
-              onEnd={(d) => setWin((w) => ({ ...w, end: d }))}
-              onExecute={() => focused && runAnalysis(focused, win)}
-              canExecute={!!focused}
-              busy={busy}
-            />
-          </div>
-          <div className="pointer-events-auto flex h-[232px] shrink-0 gap-2">
-            <TelemetryHud analysis={analysis} busy={busy} error={error} className="min-w-0 flex-1 overflow-y-auto" />
-            <Trend3D analysis={analysis} busy={busy} className="w-[min(420px,34vw)] shrink-0" />
-          </div>
-          <div className="flex min-h-0 flex-1 gap-2">
-            <WilayaList
-              wilayas={wilayas?.features ?? []}
-              focused={focused}
-              onFocus={focus}
-              query={windowQuery(win)}
-              summaryReady={wilayas?.summary_ready ?? false}
-              window={wilayas?.summary_window ?? null}
-              className="pointer-events-auto w-[352px] shrink-0"
-            />
-            <div className="flex min-w-0 flex-1 flex-col items-start justify-end gap-2 pb-11">
-              <LogTicker logs={logs} />
-              <StatusStrip health={health} requests={requests} />
+        {/* HUD layer: telemetry + selector on the left, theme + trend on the right; the centre stays open */}
+        <div className="pointer-events-none absolute inset-2 z-10 grid grid-cols-[minmax(0,1fr)_max-content] grid-rows-[auto_minmax(0,1fr)] gap-2">
+          <TelemetryHud analysis={analysis} busy={busy} error={error} className="pointer-events-auto self-start" />
+          <div className="row-span-2 flex flex-col items-stretch gap-2 self-start">
+            <div className="bp-panel pointer-events-auto px-2 py-1">
+              <ThemeSwitcher />
             </div>
+            <Trend3D analysis={analysis} busy={busy} className="pointer-events-auto h-[176px] w-full" />
           </div>
+          <WilayaList
+            wilayas={wilayas?.features ?? []}
+            focused={focused}
+            onFocus={focus}
+            query={windowQuery(win)}
+            summaryReady={wilayas?.summary_ready ?? false}
+            window={wilayas?.summary_window ?? null}
+            className="pointer-events-auto min-h-0 w-[352px]"
+          />
         </div>
 
         {health === "offline" && <OfflineOverlay />}

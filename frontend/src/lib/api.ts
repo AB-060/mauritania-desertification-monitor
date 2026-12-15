@@ -75,4 +75,29 @@ export const api = {
       log,
       signal,
     ),
+  /** Executive Word report for one Wilaya and window (binary .docx). */
+  reportDocx: async (
+    log: Logger,
+    wilaya: string,
+    p: { start: string; end: string; index: IndexName },
+    signal?: AbortSignal,
+  ): Promise<Blob> => {
+    const path = `/api/wilaya/${encodeURIComponent(wilaya)}/report.docx?start_date=${p.start}&end_date=${p.end}&index=${p.index}`;
+    log("info", `GET ${path}`);
+    let res: Response;
+    try {
+      res = await fetch(`${API_BASE}${path}`, { signal });
+    } catch (err) {
+      if ((err as Error).name === "AbortError") throw err;
+      throw new ApiError(0, "Backend unreachable");
+    }
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      const detail = typeof body?.detail === "string" ? body.detail : `HTTP ${res.status}`;
+      log("error", `${res.status} ${path} :: ${detail}`);
+      throw new ApiError(res.status, detail);
+    }
+    log("ok", `${res.status} OK ${path}`);
+    return res.blob();
+  },
 };

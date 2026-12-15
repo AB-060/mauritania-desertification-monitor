@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ControlBar, LogTicker, OfflineOverlay, StatusStrip, useGeeLog } from "./Hud";
+import { ControlBar, OfflineOverlay, useGeeLog } from "./Hud";
 import NoWebGL from "./NoWebGL";
 import TelemetryHud from "./TelemetryHud";
 import type { PillarMetric, TexState, TextureMode } from "./WilayaSlab3D";
@@ -147,7 +147,9 @@ function DeepDiveView({ slug }: { slug: string }) {
   const [pinned, setPinned] = useState<number | null>(null);
   const [spin, setSpin] = useState(false);
   const [tex, setTex] = useState<Record<TextureMode, TexState>>({ TRUE_COLOR: "loading", OVERLAY: "loading" });
-  const { logs, log, requests } = useGeeLog();
+  const { log } = useGeeLog();
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const titleGuess = slug.replace(/-/g, " ").toUpperCase();
   const name = data?.display_name.toUpperCase() ?? titleGuess;
@@ -240,6 +242,33 @@ function DeepDiveView({ slug }: { slug: string }) {
     load(next);
   };
 
+  /** Download the Word report for exactly the Wilaya, index and dates currently selected. */
+  const exportDocx = async () => {
+    if (slugError || exporting) return;
+    if (win.start >= win.end) {
+      setExportError("Start date must precede end date");
+      return;
+    }
+    setExporting(true);
+    setExportError(null);
+    try {
+      const blob = await api.reportDocx(log, slug, { start: win.start, end: win.end, index: win.index });
+      const wilayaName = (data?.display_name ?? titleGuess).replace(/\s+/g, "_");
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `SAHEL-SAT_${wilayaName}_${win.start}_${win.end}.docx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (err) {
+      setExportError((err as Error).message);
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const activeId = hover ?? pinned;
   const active = useMemo(() => data?.sample_points.find((p) => p.id === activeId) ?? null, [data, activeId]);
   const counts = useMemo(() => {
@@ -290,11 +319,25 @@ function DeepDiveView({ slug }: { slug: string }) {
             onExecute={() => load(win)}
             canExecute={!slugError}
             busy={busy}
+            trailing={
+              <>
+                <button
+                  className="bp-btn"
+                  onClick={exportDocx}
+                  disabled={!!slugError || exporting}
+                  aria-busy={exporting}
+                  title={`Word report · ${win.index} · ${win.start} → ${win.end}`}
+                >
+                  {exporting ? "[ GENERATING_DOCX... ]" : "[ EXPORT_REPORT.DOCX ]"}
+                </button>
+                {exportError && <span className="text-[12.5px] text-bp-alert">Export failed: {exportError}</span>}
+              </>
+            }
           />
         </div>
-        <div className="pointer-events-auto flex h-[232px] shrink-0 gap-2">
-          <TelemetryHud analysis={analysis} busy={aBusy} error={aError} className="min-w-0 flex-1 overflow-y-auto" />
-          <Trend3D analysis={analysis} busy={aBusy} className="w-[min(420px,34vw)] shrink-0" />
+        <div className="flex shrink-0 items-start gap-2">
+          <TelemetryHud analysis={analysis} busy={aBusy} error={aError} className="pointer-events-auto min-w-0 flex-1" />
+          <Trend3D analysis={analysis} busy={aBusy} className="pointer-events-auto h-[150px] w-[min(420px,34vw)] shrink-0" />
         </div>
 
         <div className="flex min-h-0 flex-1 gap-2">
@@ -364,11 +407,7 @@ function DeepDiveView({ slug }: { slug: string }) {
                 </div>
               )}
             </div>
-            <div className="flex flex-wrap items-end justify-between gap-2">
-              <div className="flex min-w-0 flex-col items-start gap-2">
-                <LogTicker logs={logs} lines={2} />
-                <StatusStrip health={health} requests={requests} />
-              </div>
+            <div className="flex flex-wrap items-end justify-end gap-2">
               {data && (
                 <div className="pointer-events-auto flex flex-col items-end gap-1.5">
                   <div className="bp-panel flex flex-wrap items-center justify-end gap-3 px-2.5 py-1 text-[12px]">
