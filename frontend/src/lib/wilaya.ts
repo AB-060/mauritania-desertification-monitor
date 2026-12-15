@@ -1,4 +1,4 @@
-import { INDICES, type IndexName, type PointStatus } from "./types";
+import { INDICES, type IndexName } from "./types";
 
 /** URL slug for a Wilaya: "Hodh ech Chargui" -> "hodh-ech-chargui" (backend matches it by alphanumerics). */
 export const wilayaSlug = (displayName: string) =>
@@ -33,14 +33,6 @@ export function dms(value: number, axis: "lat" | "lon"): string {
   const s = (mFloat - m) * 60;
   return `${d}°${String(m).padStart(2, "0")}'${s.toFixed(1).padStart(4, "0")}" ${hemi}`;
 }
-
-export const STATUS_COLOR: Record<PointStatus, string> = {
-  CRITICAL_DESERT: "#FF003C",
-  SPARSE_ARID: "#FFB000",
-  MODERATE_VEG: "#00FF41",
-  DENSE_VEG: "#00FFC8",
-  UNKNOWN: "#5f7f66",
-};
 
 // ---- Shared analysis window, carried in the URL between routes ----
 export const S2_EPOCH = "2017-03-28";

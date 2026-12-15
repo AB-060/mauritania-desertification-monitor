@@ -139,7 +139,9 @@ of the upload. Set these environment variables in the Vercel project:
 | `CORS_ORIGINS` | `https://sahel-sat.vercel.app` |
 
 **Frontend.** Deploy from `frontend/` with `npx vercel deploy --prod`, after setting `NEXT_PUBLIC_API_URL` to
-`https://sahel-sat-api.vercel.app`. This variable is read at build time, so redeploy after changing it.
+`https://sahel-sat-api.vercel.app`. This variable is read at build time, so redeploy after changing it. If it is
+missing, a deployed site falls back to `https://sahel-sat-api.vercel.app` and localhost falls back to
+`http://localhost:8000`.
 
 The site is public, so anyone with the link can start Earth Engine computations on your project. Results are cached
 per function instance (1 h for analyses, 6 h for the national summary). A cold start can make the first analysis take
@@ -150,6 +152,8 @@ per function instance (1 h for analyses, 6 h for the national summary). A cold s
 - **Boot intro.** On the first visit of a browser session an ASCII nomad walks across the desert, plants a flag, and the
   camera zooms onto the unfurling Mauritanian flag (about 12 s). Press **Esc** or **Enter**, or click
   `[ SKIP_INTRO // ESC ]`, to skip it.
+- **Themes.** After the intro, the dashboard and Wilaya pages use a high-legibility Blueprint Grid UI. Switch with
+  `[ THEME: COBALT_BLUEPRINT | SLATE_DAYLIGHT | DARK_CAD ]` in the top bar; the choice is remembered in the browser.
 - **National grid (`/`).** The 3D prism map fills the screen over the wireframe grid: each Wilaya's height is its 90-day
   mean of the selected index and its colour is its alert level. Drag to orbit, scroll to zoom.
 - The top bar holds the index switch (`SAVI | NDVI | NDWI | BSI`), the `[START_DATE]` / `[END_DATE]` window,

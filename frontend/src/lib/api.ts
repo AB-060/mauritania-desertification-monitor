@@ -1,6 +1,21 @@
 import type { Analysis, Health, IndexName, LogLevel, Satellite3D, WilayasResponse } from "./types";
 
-export const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
+const PROD_API = "https://sahel-sat-api.vercel.app";
+
+/**
+ * Backend base URL. NEXT_PUBLIC_API_URL (inlined at build time) wins; without
+ * it, local hosts use the dev server and any deployed host uses the
+ * production API, so a missing variable never points a live site at localhost.
+ */
+function resolveApiBase(): string {
+  const fromEnv = process.env.NEXT_PUBLIC_API_URL?.trim();
+  if (fromEnv) return fromEnv.replace(/\/$/, "");
+  if (typeof window === "undefined") return "http://localhost:8000";
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
+  return local ? "http://localhost:8000" : PROD_API;
+}
+
+export const API_BASE = resolveApiBase();
 
 type Logger = (level: LogLevel, msg: string) => void;
 

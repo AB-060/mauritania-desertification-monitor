@@ -4,76 +4,131 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ControlBar, LogTicker, OfflineOverlay, useGeeLog } from "./Hud";
+import { ControlBar, LogTicker, OfflineOverlay, StatusStrip, useGeeLog } from "./Hud";
 import NoWebGL from "./NoWebGL";
 import TelemetryHud from "./TelemetryHud";
 import type { PillarMetric, TexState, TextureMode } from "./WilayaSlab3D";
 import { ApiError, api } from "@/lib/api";
-import { fmt } from "@/lib/ascii";
-import type { Analysis, Health, IndexName, SamplePoint, Satellite3D } from "@/lib/types";
+import { fmt } from "@/lib/format";
+import { BlueprintShell, statusColor, useBlueprint } from "@/lib/theme";
+import type { Analysis, Health, IndexName, PointStatus, SamplePoint, Satellite3D } from "@/lib/types";
 import { hasWebGL } from "@/lib/webgl";
-import { type AnalysisWindow, STATUS_COLOR, WILAYA_SLUGS, dms, windowFromParams, windowQuery } from "@/lib/wilaya";
+import { type AnalysisWindow, WILAYA_SLUGS, dms, windowFromParams, windowQuery } from "@/lib/wilaya";
 
 const alnum = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 const isKnownWilaya = (slug: string) => WILAYA_SLUGS.some((w) => alnum(w) === alnum(decodeURIComponent(slug)));
 
 const WilayaSlab3D = dynamic(() => import("./WilayaSlab3D"), {
   ssr: false,
-  loading: () => <div className="glow-amber blink p-4 text-[12px]">&gt; COMPILING SATELLITE SLAB…</div>,
+  loading: () => null,
 });
 const Trend3D = dynamic(() => import("./Trend3D"), { ssr: false });
 
-const TEX_LABEL: Record<TexState, string> = { loading: "RENDERING…", ready: "LOCKED", error: "FAILED" };
+const TEX_LABEL: Record<TexState, string> = { loading: "rendering…", ready: "loaded", error: "failed" };
 
-function InspectionCard({ p, data, pinned, onClose }: { p: SamplePoint; data: Satellite3D; pinned: boolean; onClose: () => void }) {
-  const color = STATUS_COLOR[p.status];
-  const row = (k: string, v: React.ReactNode, cls = "") => (
-    <div className="flex justify-between gap-3">
-      <span className="text-phosphor-dim">{k}</span>
-      <span className={cls}>{v}</span>
-    </div>
-  );
+const STATUS_LABEL: Record<PointStatus, string> = {
+  CRITICAL_DESERT: "Critical desert",
+  SPARSE_ARID: "Sparse arid",
+  MODERATE_VEG: "Moderate vegetation",
+  DENSE_VEG: "Dense vegetation",
+  UNKNOWN: "Unknown",
+};
+
+const LINE = { borderColor: "var(--bp-line)" };
+
+function Row({ k, children }: { k: string; children: React.ReactNode }) {
   return (
-    <div key={p.id} className="glass hud-pulse w-[300px] p-2 text-[11px]" style={{ boxShadow: `inset 2px 0 0 ${color}` }}>
-      <div className="flex items-center justify-between font-display tracking-[0.18em]">
-        <span className="glitch">PILLAR_P{String(p.id).padStart(2, "0")}{" // PIXEL_INSPECT"}</span>
-        {pinned && (
-          <button className="term-btn px-1 py-0 text-[10px]" onClick={onClose} aria-label="Unpin">
-            ✕
-          </button>
-        )}
+    <div className="grid grid-cols-[112px_1fr] text-[13px]">
+      <div className="bp-label flex items-center border-b border-r px-2.5 py-1" style={LINE}>
+        {k}
       </div>
-      <div className="mt-1 font-display text-[13px]" style={{ color }}>
-        [{p.status}]
+      <div className="bp-num border-b px-2.5 py-1" style={LINE}>
+        {children}
       </div>
-
-      <div className="mt-1.5 text-[9px] tracking-[0.2em] text-phosphor-dim">EXACT_COORDINATES // WGS84</div>
-      {row("LAT", <span className="glow">{p.latitude.toFixed(5)}°</span>)}
-      {row("", dms(p.latitude, "lat"), "text-phosphor-dim")}
-      {row("LON", <span className="glow">{p.longitude.toFixed(5)}°</span>)}
-      {row("", dms(p.longitude, "lon"), "text-phosphor-dim")}
-
-      <div className="mt-1.5 text-[9px] tracking-[0.2em] text-phosphor-dim">EXTRACTED_METRICS // 10 M PIXEL</div>
-      <div className="grid grid-cols-2 gap-x-3">
-        {row("SAVI", fmt(p.savi), "glow")}
-        {row("NDVI", fmt(p.ndvi), "glow")}
-        {row("BSI", fmt(p.bsi), p.bsi != null && p.bsi > 0.24 ? "glow-crimson" : "glow-amber")}
-        {row("NDWI", fmt(p.ndwi), "text-[#00C8FF]")}
-      </div>
-      {row("ELEVATION", p.elevation != null ? `${p.elevation} m ASL (SRTM)` : "--", "glow-amber")}
-
-      <div className="mt-1.5 text-[9px] tracking-[0.2em] text-phosphor-dim">SENTINEL-2_SCENE_METADATA</div>
-      {row("SENSOR", "S2 MSI · 10 m (B2/B3/B4/B8), B11 20 m")}
-      {row("COMPOSITE", `MEDIAN · ${data.image_count} SCENES`)}
-      {row("CLOUD_MASK", "QA60 + SCL · <15% SCENE CLOUD")}
-      {row("CLEAR_OBS", p.valid_observations ?? "--")}
-      {row("LATEST_CLEAR", p.acquisition_date ?? "--")}
-      {row("LOCAL_CLASS", p.status.replace("_", " "), "")}
     </div>
   );
 }
 
-export default function WilayaDeepDive({ slug }: { slug: string }) {
+function Intel({ k, children }: { k: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[92px_1fr] gap-2 py-[3px] text-[13px]">
+      <span className="bp-label pt-px">{k}</span>
+      <span className="bp-num min-w-0 break-words">{children}</span>
+    </div>
+  );
+}
+
+/** Blueprint specification card for one sample pillar (one 10 m Sentinel-2 pixel). */
+function SpecCard({
+  p,
+  data,
+  pinned,
+  onClose,
+}: {
+  p: SamplePoint;
+  data: Satellite3D;
+  pinned: boolean;
+  onClose: () => void;
+}) {
+  const { palette: P } = useBlueprint();
+  const color = statusColor(P, p.status);
+  const line = LINE;
+  const metric = (k: string, v: number | null, c: string) => (
+    <div className="border-b border-r px-2.5 py-1 [&:nth-child(2n)]:border-r-0" style={line}>
+      <div className="bp-label">{k}</div>
+      <div className="bp-num font-data text-[18px] font-semibold leading-tight" style={{ color: c }}>
+        {fmt(v)}
+      </div>
+    </div>
+  );
+  return (
+    <div className="bp-panel bp-card-in w-[372px] max-w-full" style={{ borderColor: color }}>
+      <div className="flex items-center justify-between gap-2 border-b px-2.5 py-2" style={line}>
+        <div>
+          <div className="bp-title">Pillar P{String(p.id).padStart(2, "0")} · Specification</div>
+          <div className="mt-0.5 font-ui text-[13px] font-semibold" style={{ color }}>
+            {STATUS_LABEL[p.status]}
+          </div>
+        </div>
+        {pinned ? (
+          <button className="bp-btn px-2" onClick={onClose} aria-label="Close specification card">
+            ✕
+          </button>
+        ) : (
+          <span className="text-[11.5px] text-bp-dim">click pillar to pin</span>
+        )}
+      </div>
+      <Row k="Latitude">
+        <span className="font-semibold">{p.latitude.toFixed(5)}°</span>{" "}
+        <span className="text-bp-dim">{dms(p.latitude, "lat")}</span>
+      </Row>
+      <Row k="Longitude">
+        <span className="font-semibold">{p.longitude.toFixed(5)}°</span>{" "}
+        <span className="text-bp-dim">{dms(p.longitude, "lon")}</span>
+      </Row>
+      <div className="grid grid-cols-2">
+        {metric("SAVI", p.savi, P.ok)}
+        {metric("NDVI", p.ndvi, P.ok)}
+        {metric("BSI", p.bsi, p.bsi != null && p.bsi > 0.24 ? P.alert : P.warn)}
+        {metric("NDWI", p.ndwi, P.water)}
+      </div>
+      <Row k="Elevation">{p.elevation != null ? `${p.elevation} m ASL · SRTM 30 m` : "--"}</Row>
+      <Row k="Scene date">
+        <span className="font-semibold">{p.acquisition_date ?? "--"}</span>{" "}
+        <span className="text-bp-dim">latest cloud-free</span>
+      </Row>
+      <Row k="Clear obs.">{p.valid_observations ?? "--"} in window</Row>
+      <Row k="Sensor">Sentinel-2 MSI · 10 m · median of {data.image_count}</Row>
+      <Row k="Cloud mask">QA60 + SCL · scene cloud &lt; 15%</Row>
+      <div className="px-2.5 py-1 text-[11px] text-bp-dim">
+        DWG SAHEL-SAT / {data.display_name.toUpperCase()} / P{String(p.id).padStart(2, "0")}
+      </div>
+    </div>
+  );
+}
+
+function DeepDiveView({ slug }: { slug: string }) {
+  const { palette: P } = useBlueprint();
   const params = useSearchParams();
   const [win, setWin] = useState<AnalysisWindow>(() => windowFromParams(params));
   const [health, setHealth] = useState<Health | null | "offline">(null);
@@ -194,8 +249,10 @@ export default function WilayaDeepDive({ slug }: { slug: string }) {
   }, [data]);
   const overlayLabel = `${data?.texture.overlay_index ?? win.index}_HEATMAP`;
 
+  const texClass = (t: TexState) => (t === "ready" ? "text-bp-ok" : t === "error" ? "text-bp-alert" : "text-bp-warn");
+
   return (
-    <div className="relative h-screen w-screen overflow-hidden">
+    <>
       <div className="absolute inset-0">
         {data && !hasWebGL() ? (
           <NoWebGL />
@@ -210,21 +267,19 @@ export default function WilayaDeepDive({ slug }: { slug: string }) {
             onTexState={onTexState}
             spin={spin}
           />
-        ) : (
-          <div className="grid-fallback absolute inset-0" />
-        )}
+        ) : null}
       </div>
 
-      <div className="pointer-events-none absolute inset-2 z-10 flex flex-col gap-1.5">
+      <div className="pointer-events-none absolute inset-2 z-10 flex flex-col gap-2">
         <div className="pointer-events-auto">
           <ControlBar
             leading={
-              <>
-                <Link href={`/${windowQuery(win)}`} className="term-btn glitch-hover">
+              <div className="flex items-center gap-3">
+                <Link href={`/${windowQuery(win)}`} className="bp-btn">
                   [ &lt; RETURN_TO_NATIONAL_GRID ]
                 </Link>
-                <span className="glitch font-display tracking-[0.2em]">[WILAYA: {name}]</span>
-              </>
+                <span className="font-ui text-[15px] font-bold tracking-wide">{name}</span>
+              </div>
             }
             index={win.index}
             onIndex={changeIndex}
@@ -233,123 +288,116 @@ export default function WilayaDeepDive({ slug }: { slug: string }) {
             onStart={(d) => setWin((w) => ({ ...w, start: d }))}
             onEnd={(d) => setWin((w) => ({ ...w, end: d }))}
             onExecute={() => load(win)}
+            canExecute={!slugError}
             busy={busy}
-            health={health}
-            requests={requests}
           />
         </div>
-        <div className="pointer-events-auto flex h-[196px] shrink-0 gap-1.5">
+        <div className="pointer-events-auto flex h-[232px] shrink-0 gap-2">
           <TelemetryHud analysis={analysis} busy={aBusy} error={aError} className="min-w-0 flex-1 overflow-y-auto" />
-          <Trend3D analysis={analysis} busy={aBusy} className="w-[min(430px,38vw)] shrink-0" />
+          <Trend3D analysis={analysis} busy={aBusy} className="w-[min(420px,34vw)] shrink-0" />
         </div>
 
-        <div className="flex min-h-0 flex-1 gap-1.5">
-          {/* Scene intel + sample point index */}
-          <aside className="glass pointer-events-auto flex w-[282px] shrink-0 flex-col text-[11px]">
-            <div className="px-2 pt-1.5 font-display tracking-[0.18em]">SCENE_INTEL</div>
-            {data ? (
-              <div className="space-y-0.5 px-2 pb-1.5 text-phosphor-dim">
-                <div>
-                  DATASET <span className="text-phosphor">{data.dataset}</span>
-                </div>
-                <div>
-                  WINDOW {data.start_date} → {data.end_date} · <span className="glow">{data.image_count}</span> SCENES
-                </div>
-                <div>{data.cloud_filter}</div>
-                <div>
-                  BBOX [{data.bbox.map((v) => v.toFixed(3)).join(", ")}]
-                </div>
-                <div>
-                  EXTENT {data.bbox_km[0]} × {data.bbox_km[1]} KM · AREA {data.area_km2.toLocaleString("en-US")} KM²
-                </div>
-                <div>
-                  SRTM <span className="glow-amber">{data.elevation.min} → {data.elevation.max} M</span> · {data.elevation.rows}×
-                  {data.elevation.cols} GRID
-                </div>
-                <div>
-                  TEX TRUE_COLOR <span className={tex.TRUE_COLOR === "ready" ? "glow" : tex.TRUE_COLOR === "error" ? "glow-crimson" : "glow-amber blink"}>{TEX_LABEL[tex.TRUE_COLOR]}</span>{" "}
-                  · {data.texture.overlay_index}{" "}
-                  <span className={tex.OVERLAY === "ready" ? "glow" : tex.OVERLAY === "error" ? "glow-crimson" : "glow-amber blink"}>{TEX_LABEL[tex.OVERLAY]}</span>
-                </div>
-              </div>
-            ) : (
-              <div className="px-2 pb-2 text-phosphor-dim">
-                {error ? (
-                  <span className="glow-crimson">&gt; ERR :: {error}</span>
-                ) : (
-                  <span className="glow-amber blink">&gt; TASKING SENTINEL-2 OVER {name}… (~20–40 s)</span>
-                )}
-              </div>
-            )}
-            <div className="border-t border-phosphor/15 px-2 pt-1 font-display tracking-[0.18em]">
-              SAMPLE_PILLARS <span className="text-phosphor-dim">[{data?.sample_points.length ?? "--"}]</span>
-            </div>
-            <ul className="min-h-0 flex-1 overflow-y-auto pb-1">
-              {data?.sample_points.map((p) => (
-                <li key={p.id}>
-                  <button
-                    onMouseEnter={() => setHover(p.id)}
-                    onMouseLeave={() => setHover(null)}
-                    onClick={() => setPinned((x) => (x === p.id ? null : p.id))}
-                    className={`glitch-hover flex w-full justify-between px-2 text-left ${
-                      p.id === activeId ? "bg-phosphor/15" : "hover:bg-phosphor/5"
-                    }`}
-                  >
-                    <span>
-                      <span style={{ color: STATUS_COLOR[p.status] }}>■</span> P{String(p.id).padStart(2, "0")}{" "}
-                      <span className="text-phosphor-dim">
-                        {p.latitude.toFixed(2)},{p.longitude.toFixed(2)}
-                      </span>
-                    </span>
-                    <span className="text-phosphor-dim">
-                      {metric} {fmt(metric === "SAVI" ? p.savi : p.bsi, 3)}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </aside>
+        <div className="flex min-h-0 flex-1 gap-2">
+          <div className="pointer-events-auto flex w-[352px] shrink-0 flex-col gap-2">
+            <section className="bp-panel shrink-0 px-3 py-2.5">
+              <div className="bp-title mb-1.5">Scene_Intel</div>
+              {data ? (
+                <>
+                  <Intel k="Dataset">{data.dataset}</Intel>
+                  <Intel k="Window">
+                    {data.start_date} → {data.end_date} · <span className="font-semibold">{data.image_count}</span> scenes
+                  </Intel>
+                  <Intel k="Clouds">{data.cloud_filter}</Intel>
+                  <Intel k="Bbox">{data.bbox.map((v) => v.toFixed(3)).join(", ")}</Intel>
+                  <Intel k="Extent">
+                    {data.bbox_km[0]} × {data.bbox_km[1]} km · {data.area_km2.toLocaleString("en-US")} km²
+                  </Intel>
+                  <Intel k="Relief">
+                    SRTM {data.elevation.min} → {data.elevation.max} m · {data.elevation.rows}×{data.elevation.cols} grid
+                  </Intel>
+                  <Intel k="Textures">
+                    true colour <span className={texClass(tex.TRUE_COLOR)}>{TEX_LABEL[tex.TRUE_COLOR]}</span> ·{" "}
+                    {data.texture.overlay_index} <span className={texClass(tex.OVERLAY)}>{TEX_LABEL[tex.OVERLAY]}</span>
+                  </Intel>
+                </>
+              ) : error ? (
+                <div className="text-[13px] text-bp-alert">Error: {error}</div>
+              ) : (
+                <div className="text-[13px] text-bp-warn">Tasking Sentinel-2 over {name}… (≈ 20–40 s)</div>
+              )}
+            </section>
 
-          <div className="flex min-w-0 flex-1 flex-col justify-between">
-            <div className="flex justify-end">
+            <section className="bp-panel flex min-h-0 flex-1 flex-col">
+              <div className="flex items-baseline justify-between px-3 pb-1.5 pt-2.5">
+                <span className="bp-title">Sample_Pillars</span>
+                <span className="bp-label">{data?.sample_points.length ?? "--"} points · {metric}</span>
+              </div>
+              <ul className="min-h-0 flex-1 overflow-y-auto border-t" style={{ borderColor: "var(--bp-line)" }}>
+                {data?.sample_points.map((p) => (
+                  <li key={p.id}>
+                    <button
+                      onMouseEnter={() => setHover(p.id)}
+                      onMouseLeave={() => setHover(null)}
+                      onClick={() => setPinned((x) => (x === p.id ? null : p.id))}
+                      data-active={p.id === activeId}
+                      className="bp-row bp-num grid w-full grid-cols-[14px_34px_1fr_auto] items-center gap-2 border-b px-3 py-1 text-left text-[13px]"
+                      style={{ borderColor: "var(--bp-line)" }}
+                    >
+                      <span className="inline-block h-2.5 w-2.5" style={{ background: statusColor(P, p.status) }} />
+                      <span className="font-semibold">P{String(p.id).padStart(2, "0")}</span>
+                      <span className="text-bp-dim">
+                        {p.latitude.toFixed(2)}°N {Math.abs(p.longitude).toFixed(2)}°W
+                      </span>
+                      <span>{fmt(metric === "SAVI" ? p.savi : p.bsi, 3)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </div>
+
+          <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
+            <div className="flex min-h-0 justify-end">
               {active && data && (
-                <div className="pointer-events-auto">
-                  <InspectionCard p={active} data={data} pinned={pinned === active.id} onClose={() => setPinned(null)} />
+                <div className="pointer-events-auto max-h-full overflow-y-auto">
+                  <SpecCard p={active} data={data} pinned={pinned === active.id} onClose={() => setPinned(null)} />
                 </div>
               )}
             </div>
             <div className="flex flex-wrap items-end justify-between gap-2">
-              <LogTicker logs={logs} />
+              <div className="flex min-w-0 flex-col items-start gap-2">
+                <LogTicker logs={logs} lines={2} />
+                <StatusStrip health={health} requests={requests} />
+              </div>
               {data && (
-                <div className="pointer-events-auto flex flex-col items-end gap-1 text-[10.5px]">
-                  <div className="flex flex-wrap justify-end gap-1">
-                    {(Object.keys(STATUS_COLOR) as (keyof typeof STATUS_COLOR)[])
-                      .filter((s) => s !== "UNKNOWN")
-                      .map((s) => (
-                        <span key={s} className="glass px-1" style={{ color: STATUS_COLOR[s] }}>
-                          ■ {s} {counts[s] ?? 0}
-                        </span>
-                      ))}
+                <div className="pointer-events-auto flex flex-col items-end gap-1.5">
+                  <div className="bp-panel flex flex-wrap items-center justify-end gap-3 px-2.5 py-1 text-[12px]">
+                    {(["CRITICAL_DESERT", "SPARSE_ARID", "MODERATE_VEG", "DENSE_VEG"] as const).map((st) => (
+                      <span key={st} className="flex items-center gap-1 font-ui font-semibold">
+                        <span className="inline-block h-2.5 w-2.5" style={{ background: statusColor(P, st) }} />
+                        {STATUS_LABEL[st]} <span className="bp-num font-data font-normal text-bp-dim">{counts[st] ?? 0}</span>
+                      </span>
+                    ))}
                   </div>
-                  <div className="glass flex items-center gap-1 px-1 py-0.5">
-                    <span className="text-phosphor-dim">[ TEXTURE:</span>
-                    <button className="term-btn" data-active={mode === "TRUE_COLOR"} onClick={() => setMode("TRUE_COLOR")}>
+                  <div className="bp-panel flex flex-wrap items-center justify-end gap-1.5 px-2 py-1">
+                    <span className="bp-label">[ Texture:</span>
+                    <button className="bp-btn" data-active={mode === "TRUE_COLOR"} onClick={() => setMode("TRUE_COLOR")}>
                       TRUE_COLOR_SAT
                     </button>
-                    <span className="text-phosphor-dim">|</span>
-                    <button className="term-btn" data-active={mode === "OVERLAY"} onClick={() => setMode("OVERLAY")}>
+                    <span className="text-bp-dim">|</span>
+                    <button className="bp-btn" data-active={mode === "OVERLAY"} onClick={() => setMode("OVERLAY")}>
                       {overlayLabel}
                     </button>
-                    <span className="text-phosphor-dim">]</span>
-                    <span className="ml-2 text-phosphor-dim">[ PILLAR:</span>
+                    <span className="bp-label">]</span>
+                    <span className="bp-label ml-2">[ Pillar:</span>
                     {(["SAVI", "BSI"] as const).map((m) => (
-                      <button key={m} className="term-btn" data-active={metric === m} onClick={() => setMetric(m)}>
+                      <button key={m} className="bp-btn" data-active={metric === m} onClick={() => setMetric(m)}>
                         {m}
                       </button>
                     ))}
-                    <span className="text-phosphor-dim">]</span>
-                    <button className="term-btn ml-2" data-active={spin} onClick={() => setSpin((s) => !s)}>
-                      ORBIT {spin ? "ON" : "OFF"}
+                    <span className="bp-label">]</span>
+                    <button className="bp-btn ml-2" data-active={spin} onClick={() => setSpin((s) => !s)}>
+                      Orbit {spin ? "on" : "off"}
                     </button>
                   </div>
                 </div>
@@ -360,12 +408,20 @@ export default function WilayaDeepDive({ slug }: { slug: string }) {
       </div>
 
       {!data && !error && health !== "offline" && (
-        <div className="pointer-events-none absolute left-1/2 top-[58%] z-0 -translate-x-1/2 -translate-y-1/2 text-center">
-          <div className="glitch font-display text-2xl tracking-[0.3em]">{name}</div>
-          <div className="glow-amber blink mt-1 text-[12px]">&gt; BUILDING PHOTOREALISTIC SATELLITE SLAB…</div>
+        <div className="bp-panel pointer-events-none absolute left-1/2 top-[60%] z-0 -translate-x-1/2 -translate-y-1/2 px-5 py-3 text-center">
+          <div className="font-ui text-[20px] font-bold tracking-[0.12em]">{name}</div>
+          <div className="mt-1 text-[13px] text-bp-warn">Building the photorealistic satellite slab…</div>
         </div>
       )}
       {health === "offline" && <OfflineOverlay />}
-    </div>
+    </>
+  );
+}
+
+export default function WilayaDeepDive({ slug }: { slug: string }) {
+  return (
+    <BlueprintShell>
+      <DeepDiveView slug={slug} />
+    </BlueprintShell>
   );
 }

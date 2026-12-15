@@ -1,12 +1,13 @@
 "use client";
 
 import { OrbitControls } from "@react-three/drei";
-import NoWebGL from "./NoWebGL";
-import SceneLabel from "./SceneLabel";
-import { hasWebGL } from "@/lib/webgl";
 import { Canvas } from "@react-three/fiber";
 import { useMemo, useState } from "react";
+import NoWebGL from "./NoWebGL";
+import SceneLabel from "./SceneLabel";
+import { type Palette, useBlueprint } from "@/lib/theme";
 import type { Analysis } from "@/lib/types";
+import { hasWebGL } from "@/lib/webgl";
 
 interface Row {
   label: string;
@@ -19,7 +20,7 @@ const GAP = 0.8; // spacing between months (x)
 const ROW_GAP = 1.3; // spacing between series (z)
 const MAX_H = 2.6;
 
-function Bars({ rows, months }: { rows: Row[]; months: string[] }) {
+function Bars({ rows, months, palette }: { rows: Row[]; months: string[]; palette: Palette }) {
   const [hover, setHover] = useState<{ r: number; m: number } | null>(null);
   const x0 = -((months.length - 1) * GAP) / 2;
   const z0 = -((rows.length - 1) * ROW_GAP) / 2;
@@ -51,33 +52,35 @@ function Bars({ rows, months }: { rows: Row[]; months: string[] }) {
                   <meshStandardMaterial
                     color={row.color}
                     emissive={row.color}
-                    emissiveIntensity={active ? 0.9 : 0.3}
+                    emissiveIntensity={active ? 0.6 : 0.18}
                     transparent
-                    opacity={active ? 1 : 0.82}
+                    opacity={active ? 1 : 0.88}
                   />
                   {active && (
-                    <SceneLabel position={[0, h / 2 + 0.3, 0]}>
-                      <div className="whitespace-nowrap border border-phosphor bg-black/90 px-1 text-[10px] glow">
-                        {row.label} {months[m]} :: {v.toFixed(4)}
+                    <SceneLabel position={[0, h / 2 + 0.3, 0]} zIndex={20}>
+                      <div
+                        className="bp-num whitespace-nowrap px-1.5 py-0.5 font-data text-[12px] font-semibold"
+                        style={{ background: palette.panel, border: `1px solid ${row.color}`, color: palette.ink }}
+                      >
+                        {row.label} {months[m]} · {v.toFixed(4)}
                       </div>
                     </SceneLabel>
                   )}
                 </mesh>
               );
             })}
-            <SceneLabel position={[x0 - 1.1, 0.1, z0 + r * ROW_GAP]}>
-              <div className="whitespace-nowrap text-[10px] tracking-wider" style={{ color: row.color }}>
-                {row.label}
-              </div>
-            </SceneLabel>
           </group>
         );
       })}
-      {months.map((mo, m) => (
-        <SceneLabel key={mo} position={[x0 + m * GAP, 0, z0 + rows.length * ROW_GAP - 0.4]}>
-          <div className="text-[9px] text-phosphor-dim">{mo.slice(5)}</div>
-        </SceneLabel>
-      ))}
+      {months.map((mo, m) =>
+        m % 3 ? null : (
+          <SceneLabel key={mo} position={[x0 + m * GAP, 0, z0 + rows.length * ROW_GAP - 0.3]}>
+            <div className="bp-num font-data text-[11px] font-medium" style={{ color: palette.dim }}>
+              {mo.slice(2).replace("-", "/")}
+            </div>
+          </SceneLabel>
+        ),
+      )}
     </group>
   );
 }
@@ -91,33 +94,46 @@ export default function Trend3D({
   busy: boolean;
   className?: string;
 }) {
+  const { palette } = useBlueprint();
   const rows = useMemo<Row[]>(() => {
     if (!analysis) return [];
     const t = analysis.trend;
     const out: Row[] = [
-      { label: "SAVI", color: "#00FF41", values: t.map((p) => p.savi) },
-      { label: "BSI", color: "#FF003C", values: t.map((p) => p.bsi) },
+      { label: "SAVI", color: palette.ok, values: t.map((p) => p.savi) },
+      { label: "BSI", color: palette.alert, values: t.map((p) => p.bsi) },
     ];
     if (analysis.index !== "SAVI" && analysis.index !== "BSI")
-      out.splice(1, 0, { label: analysis.index, color: "#00C8FF", values: t.map((p) => p.value) });
+      out.splice(1, 0, { label: analysis.index, color: palette.accent, values: t.map((p) => p.value) });
     return out.filter((r) => r.values.some((v) => v != null));
-  }, [analysis]);
+  }, [analysis, palette]);
 
   return (
-    <section className={`glass flex min-h-0 flex-col ${className}`}>
-      <div className="flex justify-between px-2 pt-1 font-display text-[11px] tracking-[0.18em]">
-        <span>TREND_3D :: 12-MONTH SPECTRAL MATRIX</span>
-        <span className="text-phosphor-dim">{analysis ? `[${analysis.display_name.toUpperCase()}]` : "[STANDBY]"}</span>
+    <section className={`bp-panel flex min-h-0 flex-col ${className}`}>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 pt-2.5">
+        <span className="bp-title">Trend_3D · 12-month matrix</span>
+        <span className="flex items-center gap-2.5 text-[12px]">
+          {rows.map((r) => (
+            <span key={r.label} className="flex items-center gap-1 font-ui font-semibold">
+              <span className="inline-block h-2.5 w-2.5" style={{ background: r.color }} />
+              {r.label}
+            </span>
+          ))}
+        </span>
       </div>
-      <div className={`relative min-h-0 flex-1 ${busy ? "opacity-50" : ""}`}>
+      <div className={`relative min-h-0 flex-1 ${busy ? "opacity-60" : ""}`}>
         {rows.length && !hasWebGL() ? (
           <NoWebGL compact />
         ) : rows.length ? (
           <Canvas camera={{ position: [8.5, 8, 14], fov: 40 }} dpr={[1, 2]} gl={{ alpha: true }}>
-            <ambientLight intensity={0.6} />
+            <ambientLight intensity={0.75} />
             <directionalLight position={[5, 8, 5]} intensity={1.1} />
-            <gridHelper args={[14, 14, "#00FF41", "#0b3d17"]} />
-            <Bars rows={rows} months={analysis!.trend.map((p) => p.month)} />
+            <gridHelper
+              key={palette.floor}
+              args={[14, 14, palette.floor, palette.floor]}
+              material-transparent
+              material-opacity={0.35}
+            />
+            <Bars rows={rows} months={analysis!.trend.map((p) => p.month)} palette={palette} />
             <OrbitControls
               target={[0, 0.9, 0]}
               autoRotate
@@ -129,13 +145,13 @@ export default function Trend3D({
             />
           </Canvas>
         ) : (
-          <div className="p-3 text-[12px] text-phosphor-dim">
-            {busy ? <span className="glow-amber blink">&gt; AWAITING MONTHLY COMPOSITES…</span> : "> SELECT A WILAYA_"}
+          <div className="p-3 text-[13px] text-bp-dim">
+            {busy ? <span className="text-bp-warn">Awaiting monthly composites…</span> : "Select a Wilaya."}
           </div>
         )}
         {rows.length > 0 && (
-          <div className="pointer-events-none absolute bottom-1 left-2 text-[9px] text-phosphor-dim">
-            EACH SERIES SCALED TO ITS OWN 12-MO RANGE · HOVER = VALUE · DRAG = ORBIT
+          <div className="pointer-events-none absolute bottom-1.5 left-3 text-[11.5px] text-bp-dim">
+            Per-series scale · hover = value · drag = orbit
           </div>
         )}
       </div>

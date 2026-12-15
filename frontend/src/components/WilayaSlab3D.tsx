@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import GridFloor from "./GridFloor";
 import type { SamplePoint, Satellite3D } from "@/lib/types";
-import { STATUS_COLOR } from "@/lib/wilaya";
+import { type Palette, statusColor, useBlueprint } from "@/lib/theme";
 
 export type TextureMode = "TRUE_COLOR" | "OVERLAY";
 export type PillarMetric = "SAVI" | "BSI";
@@ -128,7 +128,7 @@ function useRemoteTexture(url: string, onState: (s: TexState) => void) {
   return tex;
 }
 
-function Terrain({ f, map, mask }: { f: Frame3D; map: THREE.Texture | null; mask: THREE.Texture }) {
+function Terrain({ f, map, mask, palette }: { f: Frame3D; map: THREE.Texture | null; mask: THREE.Texture; palette: Palette }) {
   const geometry = useMemo(() => {
     const segX = f.width >= f.depth ? SEG : Math.max(8, Math.round((SEG * f.width) / f.depth));
     const segY = f.depth >= f.width ? SEG : Math.max(8, Math.round((SEG * f.depth) / f.width));
@@ -151,8 +151,8 @@ function Terrain({ f, map, mask }: { f: Frame3D; map: THREE.Texture | null; mask
         map={map}
         alphaMap={mask}
         alphaTest={0.5}
-        color={map ? "#ffffff" : "#0d2414"}
-        emissive={map ? "#000000" : "#00FF41"}
+        color={map ? "#ffffff" : palette.wallTop}
+        emissive={map ? "#000000" : palette.accent}
         emissiveIntensity={map ? 0 : 0.08}
         roughness={0.95}
         metalness={0}
@@ -163,12 +163,12 @@ function Terrain({ f, map, mask }: { f: Frame3D; map: THREE.Texture | null; mask
 }
 
 /** Cut-slab walls from the terrain edge down to the slab base, plus the base cap. */
-function Walls({ data, f }: { data: Satellite3D; f: Frame3D }) {
+function Walls({ data, f, palette }: { data: Satellite3D; f: Frame3D; palette: Palette }) {
   const { walls, base } = useMemo(() => {
     const pos: number[] = [];
     const col: number[] = [];
-    const top = new THREE.Color("#4a3a18");
-    const bottom = new THREE.Color("#020602");
+    const top = new THREE.Color(palette.wallTop);
+    const bottom = new THREE.Color(palette.wallBottom);
     const shapes: THREE.Shape[] = [];
     const polys = data.geometry.type === "Polygon" ? [data.geometry.coordinates] : data.geometry.coordinates;
     for (const poly of polys) {
@@ -198,22 +198,22 @@ function Walls({ data, f }: { data: Satellite3D; f: Frame3D }) {
     b.rotateX(-Math.PI / 2);
     b.translate(0, -THICK, 0);
     return { walls: w, base: b };
-  }, [data, f]);
+  }, [data, f, palette]);
 
   return (
     <group>
       <mesh geometry={walls}>
-        <meshStandardMaterial vertexColors side={THREE.DoubleSide} roughness={1} emissive="#00FF41" emissiveIntensity={0.03} />
+        <meshStandardMaterial vertexColors side={THREE.DoubleSide} roughness={1} emissive={palette.accent} emissiveIntensity={0.03} />
       </mesh>
       <mesh geometry={base}>
-        <meshBasicMaterial color="#020602" side={THREE.DoubleSide} />
+        <meshBasicMaterial color={palette.wallBottom} side={THREE.DoubleSide} />
       </mesh>
     </group>
   );
 }
 
-/** Glowing #00FF41 perimeter traced on the terrain surface and along the slab base. */
-function Perimeter({ data, f }: { data: Satellite3D; f: Frame3D }) {
+/** Accent perimeter traced on the terrain surface and along the slab base. */
+function Perimeter({ data, f, palette }: { data: Satellite3D; f: Frame3D; palette: Palette }) {
   const lines = useMemo(
     () =>
       rings(data.geometry).map((ring) => ({
@@ -232,9 +232,9 @@ function Perimeter({ data, f }: { data: Satellite3D; f: Frame3D }) {
     <group>
       {lines.map((l, i) => (
         <group key={i}>
-          <Line points={l.top} color="#00FF41" lineWidth={6} transparent opacity={0.22} />
-          <Line points={l.top} color="#7CFF9E" lineWidth={1.6} />
-          <Line points={l.bottom} color="#00FF41" lineWidth={1} transparent opacity={0.45} />
+          <Line points={l.top} color={palette.accent} lineWidth={5} transparent opacity={0.22} />
+          <Line points={l.top} color={palette.accent} lineWidth={1.8} />
+          <Line points={l.bottom} color={palette.accent} lineWidth={1} transparent opacity={0.45} />
         </group>
       ))}
     </group>
@@ -255,7 +255,9 @@ function Pillar({
   active,
   onHover,
   onSelect,
+  palette,
 }: {
+  palette: Palette;
   p: SamplePoint;
   f: Frame3D;
   metric: PillarMetric;
@@ -266,7 +268,7 @@ function Pillar({
   const [x, z] = f.toXZ(p.longitude, p.latitude);
   const y0 = f.height(p.longitude, p.latitude);
   const h = pillarHeight(p, metric);
-  const color = STATUS_COLOR[p.status];
+  const color = statusColor(palette, p.status);
   const column = useRef<THREE.Mesh>(null);
   const mat = useRef<THREE.MeshStandardMaterial>(null);
   const ring = useRef<THREE.Mesh>(null);
@@ -280,14 +282,11 @@ function Pillar({
     }
     if (mat.current && column.current) {
       if (active) {
-        // Glitch pulse: flickering emission + sideways jitter.
-        const glitch = Math.random() > 0.85;
-        mat.current.emissiveIntensity = 1.4 + Math.sin(t * 18) * 0.5 + (glitch ? 1 : 0);
-        column.current.position.x = glitch ? (Math.random() - 0.5) * 0.05 : 0;
+        // Highlight pulse on the inspected pillar.
+        mat.current.emissiveIntensity = 1.1 + Math.sin(t * 7) * 0.35;
         column.current.scale.set(1.7, 1, 1.7);
       } else {
-        mat.current.emissiveIntensity = 0.6;
-        column.current.position.x = 0;
+        mat.current.emissiveIntensity = 0.5;
         column.current.scale.set(1, 1, 1);
       }
     }
@@ -310,7 +309,7 @@ function Pillar({
       </mesh>
       <mesh position={[0, h, 0]}>
         <sphereGeometry args={[active ? 0.09 : 0.06, 12, 12]} />
-        <meshBasicMaterial color={active ? "#ffffff" : color} />
+        <meshBasicMaterial color={active ? palette.ink : color} />
       </mesh>
       {/* generous invisible hit volume */}
       <mesh
@@ -335,7 +334,10 @@ function Pillar({
       {/* Always mounted (drei Html roots warn when unmounted mid-render); shown when active. */}
       <SceneLabel position={[0, h + 0.25, 0]}>
         {active && (
-          <div className="glitch whitespace-nowrap border border-phosphor bg-black/85 px-1 text-[10px]" style={{ color }}>
+          <div
+            className="bp-num whitespace-nowrap px-1.5 py-0.5 font-data text-[12px] font-semibold"
+            style={{ background: palette.panel, border: `1px solid ${color}`, color: palette.ink }}
+          >
             P{String(p.id).padStart(2, "0")} :: {metric} {(metric === "SAVI" ? p.savi : p.bsi)?.toFixed(3) ?? "--"}
           </div>
         )}
@@ -363,13 +365,14 @@ export default function WilayaSlab3D({
   onTexState: (which: TextureMode, s: TexState) => void;
   spin: boolean;
 }) {
+  const { palette } = useBlueprint();
   return (
-    <Canvas camera={{ position: [0, 8.5, 11], fov: 42 }} dpr={[1, 2]} onPointerMissed={() => onHover(null)}>
-      <GridFloor y={-THICK - 0.9} />
+    <Canvas camera={{ position: [0, 8.5, 11], fov: 42 }} dpr={[1, 2]} gl={{ alpha: true }} onPointerMissed={() => onHover(null)}>
+      <GridFloor y={-THICK - 0.9} palette={palette} />
       <hemisphereLight args={["#ffffff", "#203020", 1.6]} />
       <directionalLight position={[-6, 10, 5]} intensity={1.3} />
-      <pointLight position={[0, 6, 0]} intensity={12} color="#00FF41" />
-      <Scene data={data} mode={mode} metric={metric} activeId={activeId} onHover={onHover} onSelect={onSelect} onTexState={onTexState} />
+      <pointLight position={[0, 6, 0]} intensity={8} color={palette.accent} />
+      <Scene data={data} mode={mode} metric={metric} activeId={activeId} onHover={onHover} onSelect={onSelect} onTexState={onTexState} palette={palette} />
       <OrbitControls
         target={[0, 0.4, 0]}
         autoRotate={spin}
@@ -391,6 +394,7 @@ function Scene({
   onHover,
   onSelect,
   onTexState,
+  palette,
 }: {
   data: Satellite3D;
   mode: TextureMode;
@@ -399,6 +403,7 @@ function Scene({
   onHover: (id: number | null) => void;
   onSelect: (id: number) => void;
   onTexState: (which: TextureMode, s: TexState) => void;
+  palette: Palette;
 }) {
   const f = useFrame3D(data);
   const mask = useBoundaryMask(data, f);
@@ -408,9 +413,9 @@ function Scene({
 
   return (
     <group>
-      <Terrain f={f} map={map} mask={mask} />
-      <Walls data={data} f={f} />
-      <Perimeter data={data} f={f} />
+      <Terrain f={f} map={map} mask={mask} palette={palette} />
+      <Walls data={data} f={f} palette={palette} />
+      <Perimeter data={data} f={f} palette={palette} />
       {data.sample_points.map((p) => (
         <Pillar
           key={p.id}
@@ -420,6 +425,7 @@ function Scene({
           active={p.id === activeId}
           onHover={onHover}
           onSelect={onSelect}
+          palette={palette}
         />
       ))}
     </group>

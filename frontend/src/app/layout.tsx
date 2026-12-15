@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { JetBrains_Mono, Share_Tech_Mono } from "next/font/google";
+import { IBM_Plex_Mono, Inter, JetBrains_Mono, Share_Tech_Mono } from "next/font/google";
 import "./globals.css";
 
 const jetbrains = JetBrains_Mono({
@@ -13,6 +13,17 @@ const shareTech = Share_Tech_Mono({
   subsets: ["latin"],
 });
 
+const plexMono = IBM_Plex_Mono({
+  variable: "--font-plex",
+  weight: ["400", "500", "600", "700"],
+  subsets: ["latin"],
+});
+
+const inter = Inter({
+  variable: "--font-inter",
+  subsets: ["latin"],
+});
+
 export const metadata: Metadata = {
   title: "SAHEL-SAT // MRT-OSINT",
   description: "Mauritania vegetation & desertification monitoring — Sentinel-2 / Google Earth Engine",
@@ -20,7 +31,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${jetbrains.variable} ${shareTech.variable} h-full antialiased`}>
+    <html lang="en" className={`${jetbrains.variable} ${shareTech.variable} ${plexMono.variable} ${inter.variable} h-full antialiased`}>
       <body className="h-full">
         {children}
         <div className="crt-overlay" aria-hidden />

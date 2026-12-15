@@ -4,16 +4,17 @@ import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import BootSequence from "./BootSequence";
-import { ControlBar, LogTicker, OfflineOverlay, useGeeLog } from "./Hud";
+import { ControlBar, LogTicker, OfflineOverlay, StatusStrip, useGeeLog } from "./Hud";
 import TelemetryHud from "./TelemetryHud";
 import WilayaList from "./WilayaList";
 import { API_BASE, api } from "@/lib/api";
+import { BlueprintShell } from "@/lib/theme";
 import type { Analysis, Health, IndexName, WilayaFeature, WilayasResponse } from "@/lib/types";
 import { type AnalysisWindow, wilayaSlug, windowFromParams, windowQuery } from "@/lib/wilaya";
 
 const Mauritania3D = dynamic(() => import("./Mauritania3D"), {
   ssr: false,
-  loading: () => <div className="glow-amber blink p-4 text-[12px]">&gt; COMPILING 3D TERRAIN MESH…</div>,
+  loading: () => null,
 });
 const Trend3D = dynamic(() => import("./Trend3D"), { ssr: false });
 
@@ -150,49 +151,51 @@ export default function Dashboard() {
   }, []);
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden">
-      {/* Full-viewport wireframe grid + centred prism model */}
-      <Mauritania3D wilayas={wilayas} focused={focused} index={win.index} onOpen={openWilaya} />
+    <>
+      <BlueprintShell>
+        {/* Blueprint grid background + centred 3D prism model */}
+        <Mauritania3D wilayas={wilayas} focused={focused} index={win.index} onOpen={openWilaya} />
 
-      {/* HUD layer: top bar + left selector; the centre stays open for the model */}
-      <div className="pointer-events-none absolute inset-2 z-10 flex flex-col gap-1.5">
-        <div className="pointer-events-auto">
-          <ControlBar
-            index={win.index}
-            onIndex={changeIndex}
-            start={win.start}
-            end={win.end}
-            onStart={(d) => setWin((w) => ({ ...w, start: d }))}
-            onEnd={(d) => setWin((w) => ({ ...w, end: d }))}
-            onExecute={() => focused && runAnalysis(focused, win)}
-            canExecute={!!focused}
-            busy={busy}
-            health={health}
-            requests={requests}
-          />
-        </div>
-        <div className="pointer-events-auto flex h-[196px] shrink-0 gap-1.5">
-          <TelemetryHud analysis={analysis} busy={busy} error={error} className="min-w-0 flex-1 overflow-y-auto" />
-          <Trend3D analysis={analysis} busy={busy} className="w-[min(430px,38vw)] shrink-0" />
-        </div>
-        <div className="flex min-h-0 flex-1 gap-1.5">
-          <WilayaList
-            wilayas={wilayas?.features ?? []}
-            focused={focused}
-            onFocus={focus}
-            query={windowQuery(win)}
-            summaryReady={wilayas?.summary_ready ?? false}
-            window={wilayas?.summary_window ?? null}
-            className="pointer-events-auto w-[282px] shrink-0"
-          />
-          <div className="flex flex-1 items-end">
-            <LogTicker logs={logs} />
+        {/* HUD layer: top bar + left selector; the centre stays open for the model */}
+        <div className="pointer-events-none absolute inset-2 z-10 flex flex-col gap-2">
+          <div className="pointer-events-auto">
+            <ControlBar
+              index={win.index}
+              onIndex={changeIndex}
+              start={win.start}
+              end={win.end}
+              onStart={(d) => setWin((w) => ({ ...w, start: d }))}
+              onEnd={(d) => setWin((w) => ({ ...w, end: d }))}
+              onExecute={() => focused && runAnalysis(focused, win)}
+              canExecute={!!focused}
+              busy={busy}
+            />
+          </div>
+          <div className="pointer-events-auto flex h-[232px] shrink-0 gap-2">
+            <TelemetryHud analysis={analysis} busy={busy} error={error} className="min-w-0 flex-1 overflow-y-auto" />
+            <Trend3D analysis={analysis} busy={busy} className="w-[min(420px,34vw)] shrink-0" />
+          </div>
+          <div className="flex min-h-0 flex-1 gap-2">
+            <WilayaList
+              wilayas={wilayas?.features ?? []}
+              focused={focused}
+              onFocus={focus}
+              query={windowQuery(win)}
+              summaryReady={wilayas?.summary_ready ?? false}
+              window={wilayas?.summary_window ?? null}
+              className="pointer-events-auto w-[352px] shrink-0"
+            />
+            <div className="flex min-w-0 flex-1 flex-col items-start justify-end gap-2 pb-11">
+              <LogTicker logs={logs} />
+              <StatusStrip health={health} requests={requests} />
+            </div>
           </div>
         </div>
-      </div>
 
-      {health === "offline" && <OfflineOverlay />}
+        {health === "offline" && <OfflineOverlay />}
+      </BlueprintShell>
+      {/* The ASCII boot intro sits outside the Blueprint shell and keeps its own CRT styling. */}
       {booting && <BootSequence onDone={onBootDone} />}
-    </div>
+    </>
   );
 }
